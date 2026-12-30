@@ -1,0 +1,3243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GNM v4 Lite — Live 3D Face &amp; Head Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #090c12;
+      --surface: #111622;
+      --surface-2: #171e2e;
+      --surface-3: #1e273a;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #edf2f7;
+      --muted: #8b98b0;
+      --accent: #34d399;
+      --accent-dim: rgba(52, 211, 153, 0.14);
+      --cyan: #38bdf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 12px;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: rgba(17, 22, 34, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand a {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--cyan);
+      text-decoration: none;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      transition: background 0.15s;
+    }
+    .brand a:hover { background: rgba(56, 189, 248, 0.22); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+    button:hover:not(:disabled) {
+      background: var(--surface-3);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #062118;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #4ade80;
+    }
+    button.danger {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    button.danger:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.26);
+    }
+    button.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+    button.sm {
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.ok { color: var(--accent); border-color: rgba(52, 211, 153, 0.3); }
+    .pill.loading { color: var(--cyan); border-color: rgba(56, 189, 248, 0.3); }
+    .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.3); }
+    .pill.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+
+    .spinner {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Main Split Workspace */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(17, 22, 34, 0.75);
+      z-index: 5;
+      flex-shrink: 0;
+    }
+    .pane-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pane-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #161d2e 0%, #090c12 100%);
+      overflow: hidden;
+    }
+
+    /* Aligned media stage inside left viewport */
+    #mediaStage {
+      position: relative;
+      display: none;
+      background: #000;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+    #mediaStage.visible { display: block; }
+    #mediaStage > canvas,
+    #mediaStage > video,
+    #mediaStage > img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #sourceCanvas { z-index: 1; }
+    #arCanvas { z-index: 2; pointer-events: none; }
+    #overlayCanvas { z-index: 3; pointer-events: none; }
+
+    /* Hidden raw media elements */
+    #hiddenVideo, #hiddenImage {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Idle empty state / drop zone */
+    #dropPrompt {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 14px;
+      padding: 32px;
+      max-width: 400px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 16px;
+      background: rgba(23, 30, 46, 0.45);
+      transition: all 0.2s;
+    }
+    #dropPrompt.hidden { display: none; }
+    .drop-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+    }
+    #dropPrompt h2 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    #dropPrompt p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .drop-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* Video transport bar */
+    #videoControls {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    #videoControls.visible { display: flex; }
+    #videoSeek {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* 3D viewport */
+    #threeContainer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .viewport-badge {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(9, 12, 18, 0.78);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      z-index: 4;
+      pointer-events: none;
+    }
+    .viewport-hint {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(9, 12, 18, 0.65);
+      font-size: 11px;
+      color: var(--muted);
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    /* Model loading overlay inside workspace */
+    #loaderBanner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      width: min(440px, calc(100% - 24px));
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(17, 22, 34, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #loaderBanner.hidden { display: none; }
+    .loader-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+    .loader-row span:last-child {
+      font-family: var(--mono);
+      color: var(--cyan);
+      font-size: 11.5px;
+    }
+    .progress-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--accent));
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+
+    /* Footer Controls & Telemetry */
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 8px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .control-item input[type="range"] {
+      width: 78px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .control-item select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 3px 7px;
+      font-size: 11.5px;
+      font-family: var(--sans);
+      cursor: pointer;
+    }
+
+    .telemetry {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .metric {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+    .metric .label { color: #64748b; font-size: 10.5px; text-transform: uppercase; }
+    .metric .val { color: var(--text); }
+    .metric .val.hi { color: var(--accent); }
+
+    .expr-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 18px;
+      padding: 0 4px;
+    }
+    .expr-bar {
+      width: 3px;
+      min-height: 2px;
+      border-radius: 2px;
+      background: var(--cyan);
+      transition: height 0.06s linear;
+    }
+
+    /* Full-page drag overlay */
+    #dragOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(9, 12, 18, 0.82);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+    #dragOverlay.active { display: flex; }
+    .drag-box {
+      padding: 36px 56px;
+      border: 2px dashed var(--accent);
+      border-radius: 20px;
+      background: rgba(52, 211, 153, 0.08);
+      text-align: center;
+    }
+    .drag-box h2 { font-size: 20px; color: var(--accent); margin-bottom: 6px; }
+    .drag-box p { font-size: 13px; color: var(--muted); }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 90;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      font-size: 12.5px;
+      color: var(--text);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      transition: all 0.2s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+      html, body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; }
+      .pane { min-height: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- HEADER -->
+    <header>
+      <div class="brand">
+        <div class="brand-dot" id="statusDot"></div>
+        <h1>GNM v4 Lite</h1>
+        <a href="https://huggingface.co/sayakaaiart/gnm-v4-lite" target="_blank" rel="noopener">
+          sayakaaiart/gnm-v4-lite ↗
+        </a>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnWebcam" class="primary" disabled>
+          <span>●</span> Start Webcam
+        </button>
+        <button id="btnUpload" disabled>
+          Upload Image / Video
+        </button>
+        <button id="btnExample" disabled>
+          Try Sample Photo
+        </button>
+        <input id="fileInput" type="file" accept="image/*,video/*" hidden />
+      </div>
+
+      <div class="status-group">
+        <div class="pill loading" id="modelStatusPill">
+          <div class="spinner"></div>
+          <span id="modelStatusText">Initializing…</span>
+        </div>
+        <div class="pill" id="fpsPill">-- fps</div>
+      </div>
+    </header>
+
+    <!-- MAIN SPLIT VIEW -->
+    <main>
+      <!-- LEFT PANE: INPUT + OVERLAY -->
+      <section class="pane">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span>Input &amp; Tracking Overlay</span>
+            <span id="sourceTag" style="font-family:var(--mono);font-size:11px;color:var(--cyan);"></span>
+          </div>
+          <div class="pane-toolbar">
+            <button id="btnToggleLandmarks" class="sm active" title="Toggle 729 2D landmarks">Landmarks</button>
+            <button id="btnToggleAR" class="sm" title="Overlay 3D GNM head aligned on face">AR Mesh: Off</button>
+            <button id="btnMirror" class="sm active" title="Mirror webcam horizontally">Mirror</button>
+          </div>
+        </div>
+
+        <div class="viewport" id="leftViewport">
+          <div id="loaderBanner">
+            <div class="loader-row">
+              <span id="loaderTitle">Downloading GNM v4 Lite models from Hugging Face…</span>
+              <span id="loaderPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="loaderBar"></div>
+            </div>
+            <div class="loader-row" style="font-size:11px;color:var(--muted);">
+              <span id="loaderDetail">Cached in browser after first load (~38 MB)</span>
+              <span id="loaderSpeed"></span>
+            </div>
+          </div>
+
+          <div id="dropPrompt">
+            <div class="drop-icon">◉</div>
+            <h2>Live 3D Head &amp; Expression Tracking</h2>
+            <p>
+              Turn on your webcam or drag &amp; drop any <strong>photo</strong> or <strong>video</strong> anywhere on this page.
+              Runs 100% locally in your browser via ONNX Runtime Web.
+            </p>
+            <div class="drop-buttons">
+              <button id="btnWebcamHero" class="primary" disabled>Start Webcam</button>
+              <button id="btnUploadHero" disabled>Drop / Choose File</button>
+              <button id="btnExampleHero" disabled>Try Sample Photo</button>
+            </div>
+          </div>
+
+          <div id="mediaStage">
+            <canvas id="sourceCanvas"></canvas>
+            <canvas id="arCanvas"></canvas>
+            <canvas id="overlayCanvas"></canvas>
+          </div>
+
+          <div class="viewport-badge" id="faceStateBadge" style="display:none;">
+            <span id="faceStateText">Searching for face…</span>
+          </div>
+        </div>
+
+        <div id="videoControls">
+          <button id="btnPlayPause" class="sm">Pause</button>
+          <input id="videoSeek" type="range" min="0" max="1000" value="0" />
+          <span id="videoTime">0:00 / 0:00</span>
+          <button id="btnMute" class="sm">Muted</button>
+        </div>
+      </section>
+
+      <!-- RIGHT PANE: INTERACTIVE 3D GNM HEAD -->
+      <section class="pane">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span>3D GNM Head v4</span>
+            <span id="meshStatusTag" class="pill loading" style="padding:2px 8px;font-size:10.5px;">
+              729-pt preview
+            </span>
+          </div>
+          <div class="pane-toolbar">
+            <button id="btnShadeAnat" class="sm active" title="Anatomical shading">Anatomical</button>
+            <button id="btnShadeClay" class="sm" title="Studio clay shading">Clay</button>
+            <button id="btnShadeWire" class="sm" title="Wireframe overlay">Wire</button>
+            <button id="btnShadePts" class="sm" title="729 landmarks 3D point cloud">Points</button>
+            <button id="btnFraming" class="sm" title="Toggle centered head vs camera space">Centered</button>
+            <button id="btnResetCam" class="sm" title="Reset 3D orbit camera">Reset View</button>
+            <button id="btnExportJSON" class="sm" title="Export current GNM parameters as JSON">JSON</button>
+            <button id="btnExportOBJ" class="sm" title="Export current 3D head mesh as OBJ">OBJ</button>
+          </div>
+        </div>
+
+        <div class="viewport" id="rightViewport">
+          <div id="threeContainer"></div>
+          <div class="viewport-badge" id="meshStatsBadge">
+            Waiting for input…
+          </div>
+          <div class="viewport-hint">Drag to orbit · Scroll to zoom · Double-click to reset</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FOOTER: CONTROLS & TELEMETRY -->
+    <footer>
+      <div class="controls-row">
+        <button id="btnRefine" class="sm active" title="Toggle Refiner (fits 3D mesh tightly to 729 landmarks & iris gaze)">
+          Refine: ON
+        </button>
+        <button id="btnResetId" class="sm" title="Reset averaged identity shape & temporal tracker">
+          Reset Shape
+        </button>
+        <div class="control-item">
+          <label for="fovSlider">FOV</label>
+          <input id="fovSlider" type="range" min="30" max="90" step="1" value="60" />
+          <span id="fovValue" style="font-family:var(--mono);width:28px;">60°</span>
+        </div>
+        <div class="control-item">
+          <label for="backendSelect">Backend</label>
+          <select id="backendSelect">
+            <option value="auto">Auto (WebGPU → WASM)</option>
+            <option value="webgpu">WebGPU</option>
+            <option value="wasm">WASM (CPU)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="telemetry">
+        <div class="metric">
+          <span class="label">Pose</span>
+          <span class="val" id="telPose">P 0.0° · Y 0.0° · R 0.0°</span>
+        </div>
+        <div class="metric">
+          <span class="label">Gaze</span>
+          <span class="val" id="telGaze">0.0°, 0.0°</span>
+        </div>
+        <div class="metric">
+          <span class="label">Dist</span>
+          <span class="val" id="telDist">-- cm</span>
+        </div>
+        <div class="metric">
+          <span class="label">Time</span>
+          <span class="val hi" id="telTiming">-- ms</span>
+        </div>
+        <div class="metric" title="Active expression energy (eyes, lower face, tongue)">
+          <span class="label">Expr</span>
+          <div class="expr-bars" id="exprBars"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Hidden media elements -->
+  <video id="hiddenVideo" playsinline muted></video>
+  <img id="hiddenImage" crossorigin="anonymous" alt="" />
+
+  <!-- Drag & Drop Full-Screen Overlay -->
+  <div id="dragOverlay">
+    <div class="drag-box">
+      <h2>Drop Image or Video</h2>
+      <p>Supports JPG, PNG, WebP, MP4, WebM, MOV — processed 100% locally in browser</p>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
+
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+    ort.env.logLevel = 'error';
+
+    // =========================================================================
+    // CONSTANTS & URLS
+    // =========================================================================
+    const HF_LITE = 'https://huggingface.co/sayakaaiart/gnm-v4-lite/resolve/main';
+    const HF_GNM_HEAD = 'https://huggingface.co/google/gnm-v4/resolve/main/v4_0/gnm_head.npz';
+    const CACHE_NAME = 'gnm-v4-lite-cache-v1';
+
+    const LANDMARK_SIZE = 448;
+    const YUNET_SIZE = 640;
+
+    // Exact active expression indices from sayakaaiart/gnm-v4-lite refine.py
+    const ACTIVE = [];
+    for (let i = 0; i < 20; i++) ACTIVE.push(i);
+    for (let i = 100; i < 120; i++) ACTIVE.push(i);
+    for (let i = 200; i < 252; i++) ACTIVE.push(i);
+    for (let i = 350; i < 358; i++) ACTIVE.push(i);
+    const NUM_ACTIVE = ACTIVE.length; // 100
+    const NUM_UNKNOWNS = NUM_ACTIVE + 6; // 106
+
+    const IRIS_LEFT = [291, 292, 293, 294, 295, 296, 297, 298];
+    const IRIS_RIGHT = [647, 648, 649, 650, 651, 652, 653, 654];
+
+    // =========================================================================
+    // DOM REFS
+    // =========================================================================
+    const $ = (id) => document.getElementById(id);
+    const ui = {
+      statusDot: $('statusDot'),
+      btnWebcam: $('btnWebcam'),
+      btnUpload: $('btnUpload'),
+      btnExample: $('btnExample'),
+      btnWebcamHero: $('btnWebcamHero'),
+      btnUploadHero: $('btnUploadHero'),
+      btnExampleHero: $('btnExampleHero'),
+      fileInput: $('fileInput'),
+      modelStatusPill: $('modelStatusPill'),
+      modelStatusText: $('modelStatusText'),
+      fpsPill: $('fpsPill'),
+      sourceTag: $('sourceTag'),
+      btnToggleLandmarks: $('btnToggleLandmarks'),
+      btnToggleAR: $('btnToggleAR'),
+      btnMirror: $('btnMirror'),
+      leftViewport: $('leftViewport'),
+      loaderBanner: $('loaderBanner'),
+      loaderTitle: $('loaderTitle'),
+      loaderPct: $('loaderPct'),
+      loaderBar: $('loaderBar'),
+      loaderDetail: $('loaderDetail'),
+      loaderSpeed: $('loaderSpeed'),
+      dropPrompt: $('dropPrompt'),
+      mediaStage: $('mediaStage'),
+      sourceCanvas: $('sourceCanvas'),
+      arCanvas: $('arCanvas'),
+      overlayCanvas: $('overlayCanvas'),
+      faceStateBadge: $('faceStateBadge'),
+      faceStateText: $('faceStateText'),
+      videoControls: $('videoControls'),
+      btnPlayPause: $('btnPlayPause'),
+      videoSeek: $('videoSeek'),
+      videoTime: $('videoTime'),
+      btnMute: $('btnMute'),
+      meshStatusTag: $('meshStatusTag'),
+      btnShadeAnat: $('btnShadeAnat'),
+      btnShadeClay: $('btnShadeClay'),
+      btnShadeWire: $('btnShadeWire'),
+      btnShadePts: $('btnShadePts'),
+      btnFraming: $('btnFraming'),
+      btnResetCam: $('btnResetCam'),
+      btnExportJSON: $('btnExportJSON'),
+      btnExportOBJ: $('btnExportOBJ'),
+      threeContainer: $('threeContainer'),
+      meshStatsBadge: $('meshStatsBadge'),
+      btnRefine: $('btnRefine'),
+      btnResetId: $('btnResetId'),
+      fovSlider: $('fovSlider'),
+      fovValue: $('fovValue'),
+      backendSelect: $('backendSelect'),
+      telPose: $('telPose'),
+      telGaze: $('telGaze'),
+      telDist: $('telDist'),
+      telTiming: $('telTiming'),
+      exprBars: $('exprBars'),
+      hiddenVideo: $('hiddenVideo'),
+      hiddenImage: $('hiddenImage'),
+      dragOverlay: $('dragOverlay'),
+      toast: $('toast'),
+    };
+
+    // Build 16 expression energy bars
+    const exprBarEls = [];
+    for (let i = 0; i < 16; i++) {
+      const el = document.createElement('div');
+      el.className = 'expr-bar';
+      el.style.height = '2px';
+      ui.exprBars.appendChild(el);
+      exprBarEls.push(el);
+    }
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2600) {
+      ui.toast.textContent = msg;
+      ui.toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => ui.toast.classList.remove('show'), ms);
+    }
+
+    // =========================================================================
+    // CACHED FETCH WITH STREAMING PROGRESS
+    // =========================================================================
+    async function fetchCachedArrayBuffer(url, onProgress) {
+      let cache = null;
+      try {
+        if (typeof caches !== 'undefined') {
+          cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match(url);
+          if (hit && hit.ok) {
+            const buf = await hit.arrayBuffer();
+            if (onProgress) onProgress(buf.byteLength, buf.byteLength, true);
+            return buf;
+          }
+        }
+      } catch (_) { /* Cache API unavailable */ }
+
+      const resp = await fetch(url, { mode: 'cors' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching ${url}`);
+      const total = Number(resp.headers.get('content-length') || 0);
+
+      if (!resp.body) {
+        const buf = await resp.arrayBuffer();
+        if (onProgress) onProgress(buf.byteLength, buf.byteLength, false);
+        try { if (cache) await cache.put(url, new Response(buf.slice(0))); } catch (_) {}
+        return buf;
+      }
+
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        if (onProgress) onProgress(received, total || received, false);
+      }
+
+      const out = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+
+      try {
+        if (cache) {
+          await cache.put(url, new Response(out.buffer.slice(0), {
+            headers: { 'Content-Type': 'application/octet-stream' }
+          }));
+        }
+      } catch (_) {}
+
+      return out.buffer;
+    }
+
+    // =========================================================================
+    // ZERO-DEPENDENCY SELECTIVE ZIP + NPY (.NPZ) PARSER
+    // Uses native DecompressionStream('deflate-raw')
+    // =========================================================================
+    async function inflateRaw(compressedBytes) {
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(compressedBytes);
+      writer.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      return new Uint8Array(buf);
+    }
+
+    function parseNpy(bytes) {
+      // Magic: \x93NUMPY
+      if (bytes[0] !== 0x93 || bytes[1] !== 0x4E || bytes[2] !== 0x55) {
+        throw new Error('Invalid .npy magic');
+      }
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const major = bytes[6];
+      const headerLen = major === 1 ? view.getUint16(8, true) : view.getUint32(8, true);
+      const dataOffset = (major === 1 ? 10 : 12) + headerLen;
+      const headerStr = new TextDecoder('latin1').decode(bytes.subarray(major === 1 ? 10 : 12, dataOffset));
+
+      const descrMatch = headerStr.match(/'descr'\s*:\s*'([^']+)'/);
+      const shapeMatch = headerStr.match(/'shape'\s*:\s*\(([^)]*)\)/);
+      if (!descrMatch || !shapeMatch) throw new Error('Failed parsing .npy header: ' + headerStr);
+
+      const descr = descrMatch[1];
+      const shape = shapeMatch[1].trim() === ''
+        ? []
+        : shapeMatch[1].split(',').map(s => s.trim()).filter(Boolean).map(Number);
+
+      const count = shape.reduce((a, b) => a * b, 1);
+      const raw = bytes.subarray(dataOffset);
+
+      if (descr === '<f4' || descr === '|f4') {
+        const aligned = (raw.byteOffset % 4 === 0)
+          ? new Float32Array(raw.buffer, raw.byteOffset, count)
+          : new Float32Array(raw.slice().buffer, 0, count);
+        return { data: aligned, shape, descr };
+      }
+      if (descr === '<i4' || descr === '|i4') {
+        const aligned = (raw.byteOffset % 4 === 0)
+          ? new Int32Array(raw.buffer, raw.byteOffset, count)
+          : new Int32Array(raw.slice().buffer, 0, count);
+        return { data: aligned, shape, descr };
+      }
+      if (descr.startsWith('<U')) {
+        const chars = parseInt(descr.slice(2), 10);
+        const aligned = (raw.byteOffset % 4 === 0)
+          ? new Uint32Array(raw.buffer, raw.byteOffset, count * chars)
+          : new Uint32Array(raw.slice().buffer, 0, count * chars);
+        const strings = new Array(count);
+        for (let i = 0; i < count; i++) {
+          let s = '';
+          const base = i * chars;
+          for (let j = 0; j < chars; j++) {
+            const cp = aligned[base + j];
+            if (cp === 0) break;
+            s += String.fromCodePoint(cp);
+          }
+          strings[i] = s;
+        }
+        return { data: strings, shape, descr };
+      }
+      throw new Error('Unsupported .npy dtype: ' + descr);
+    }
+
+    async function parseNpz(arrayBuffer, wantedKeys = null) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const view = new DataView(arrayBuffer);
+
+      // Locate End of Central Directory (EOCD: 0x06054b50)
+      let eocd = -1;
+      const minPos = Math.max(0, bytes.length - 65558);
+      for (let i = bytes.length - 22; i >= minPos; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) {
+          eocd = i;
+          break;
+        }
+      }
+      if (eocd < 0) throw new Error('Invalid ZIP/NPZ archive (no EOCD)');
+
+      const totalEntries = view.getUint16(eocd + 10, true);
+      const cdOffset = view.getUint32(eocd + 16, true);
+      const wanted = wantedKeys ? new Set(wantedKeys) : null;
+
+      const entries = [];
+      let ptr = cdOffset;
+      const decoder = new TextDecoder('utf-8');
+      for (let i = 0; i < totalEntries; i++) {
+        if (view.getUint32(ptr, true) !== 0x02014b50) break;
+        const method = view.getUint16(ptr + 10, true);
+        const compSize = view.getUint32(ptr + 20, true);
+        const nameLen = view.getUint16(ptr + 28, true);
+        const extraLen = view.getUint16(ptr + 30, true);
+        const commentLen = view.getUint16(ptr + 32, true);
+        const localHeaderOffset = view.getUint32(ptr + 42, true);
+        const name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+        ptr += 46 + nameLen + extraLen + commentLen;
+
+        const key = name.endsWith('.npy') ? name.slice(0, -4) : name;
+        if (!wanted || wanted.has(key)) {
+          entries.push({ key, method, compSize, localHeaderOffset });
+        }
+      }
+
+      const result = {};
+      for (const e of entries) {
+        const lh = e.localHeaderOffset;
+        if (view.getUint32(lh, true) !== 0x04034b50) throw new Error('Bad ZIP local header');
+        const lnLen = view.getUint16(lh + 26, true);
+        const leLen = view.getUint16(lh + 28, true);
+        const start = lh + 30 + lnLen + leLen;
+        const comp = bytes.subarray(start, start + e.compSize);
+        let raw;
+        if (e.method === 0) {
+          raw = comp;
+        } else if (e.method === 8) {
+          raw = await inflateRaw(comp);
+        } else {
+          throw new Error('Unsupported ZIP compression method: ' + e.method);
+        }
+        result[e.key] = parseNpy(raw);
+      }
+      return result;
+    }
+
+    // =========================================================================
+    // LINEAR ALGEBRA HELPERS (3x3, Rodrigues, Cholesky SPD Solver, Median)
+    // =========================================================================
+    function mat3Mul(a, b, out = new Float32Array(9)) {
+      const a0 = a[0], a1 = a[1], a2 = a[2],
+            a3 = a[3], a4 = a[4], a5 = a[5],
+            a6 = a[6], a7 = a[7], a8 = a[8];
+      const b0 = b[0], b1 = b[1], b2 = b[2],
+            b3 = b[3], b4 = b[4], b5 = b[5],
+            b6 = b[6], b7 = b[7], b8 = b[8];
+      out[0] = a0 * b0 + a1 * b3 + a2 * b6;
+      out[1] = a0 * b1 + a1 * b4 + a2 * b7;
+      out[2] = a0 * b2 + a1 * b5 + a2 * b8;
+      out[3] = a3 * b0 + a4 * b3 + a5 * b6;
+      out[4] = a3 * b1 + a4 * b4 + a5 * b7;
+      out[5] = a3 * b2 + a4 * b5 + a5 * b8;
+      out[6] = a6 * b0 + a7 * b3 + a8 * b6;
+      out[7] = a6 * b1 + a7 * b4 + a8 * b7;
+      out[8] = a6 * b2 + a7 * b5 + a8 * b8;
+      return out;
+    }
+
+    function rodrigues(rx, ry, rz) {
+      const theta = Math.hypot(rx, ry, rz);
+      const R = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      if (theta < 1e-8) return R;
+      const kx = rx / theta, ky = ry / theta, kz = rz / theta;
+      const s = Math.sin(theta), c = 1 - Math.cos(theta);
+      // K = [[0, -kz, ky], [kz, 0, -kx], [-ky, kx, 0]]
+      // R = I + s*K + c*(K*K)
+      R[0] = 1 + c * (-(ky * ky + kz * kz));
+      R[1] = -s * kz + c * (kx * ky);
+      R[2] =  s * ky + c * (kx * kz);
+      R[3] =  s * kz + c * (kx * ky);
+      R[4] = 1 + c * (-(kx * kx + kz * kz));
+      R[5] = -s * kx + c * (ky * kz);
+      R[6] = -s * ky + c * (kx * kz);
+      R[7] =  s * kx + c * (ky * kz);
+      R[8] = 1 + c * (-(kx * kx + ky * ky));
+      return R;
+    }
+
+    // Solve symmetric positive-definite A * x = b (n x n) via Cholesky LL^T
+    function solveSPD(A, b, n) {
+      const L = new Float64Array(n * n);
+      for (let i = 0; i < n; i++) {
+        const rowI = i * n;
+        for (let j = 0; j <= i; j++) {
+          const rowJ = j * n;
+          let sum = A[rowI + j];
+          for (let k = 0; k < j; k++) sum -= L[rowI + k] * L[rowJ + k];
+          if (i === j) {
+            L[rowI + j] = Math.sqrt(Math.max(sum, 1e-12));
+          } else {
+            L[rowI + j] = sum / L[rowJ + j];
+          }
+        }
+      }
+      // Forward substitution L * y = b
+      const y = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const rowI = i * n;
+        let sum = b[i];
+        for (let k = 0; k < i; k++) sum -= L[rowI + k] * y[k];
+        y[i] = sum / L[rowI + i];
+      }
+      // Back substitution L^T * x = y
+      const x = new Float32Array(n);
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = y[i];
+        for (let k = i + 1; k < n; k++) sum -= L[k * n + i] * x[k];
+        x[i] = sum / L[i * n + i];
+      }
+      return x;
+    }
+
+    function medianOf(arr, len = arr.length) {
+      if (len === 0) return 0;
+      const copy = new Float32Array(len);
+      for (let i = 0; i < len; i++) copy[i] = arr[i];
+      copy.sort();
+      const mid = len >> 1;
+      return (len & 1) ? copy[mid] : 0.5 * (copy[mid - 1] + copy[mid]);
+    }
+
+    function cameraMatrix(width, height, fovDeg = 60) {
+      const f = Math.hypot(width, height) / (2 * Math.tan((fovDeg * Math.PI) / 360));
+      return new Float32Array([f, 0, width / 2, 0, f, height / 2, 0, 0, 1]);
+    }
+
+    // =========================================================================
+    // REFINER (Exact JS Port of sayakaaiart/gnm-v4-lite refine.py)
+    // =========================================================================
+    class Refiner {
+      constructor(geomNpz) {
+        this.template = geomNpz.template.data;               // (729, 3)
+        this.jointsBase = geomNpz.joints.data;               // (4, 3)
+        this.jointBasis = geomNpz.joint_basis.data;          // (253, 12)
+        this.weights = geomNpz.weights.data;                 // (729, 4)
+        this.identityBasis = geomNpz.identity_basis.data;    // (253, 2187)
+        this.expressionBasis = geomNpz.expression_basis.data;// (383, 2187)
+        this.trust = geomNpz.trust.data;                     // (729,)
+
+        // basis: (729, 3, NUM_ACTIVE) * 1000
+        this.basis = new Float32Array(729 * 3 * NUM_ACTIVE);
+        for (let a = 0; a < NUM_ACTIVE; a++) {
+          const modeOff = ACTIVE[a] * 2187;
+          for (let vc = 0; vc < 2187; vc++) {
+            this.basis[vc * NUM_ACTIVE + a] = this.expressionBasis[modeOff + vc] * 1000;
+          }
+        }
+
+        // stiffness: [9.0 x 100, 6, 6, 1, 2, 2, 2]
+        this.stiffness = new Float32Array(NUM_UNKNOWNS);
+        for (let i = 0; i < NUM_ACTIVE; i++) this.stiffness[i] = 9.0;
+        this.stiffness[NUM_ACTIVE + 0] = 6;
+        this.stiffness[NUM_ACTIVE + 1] = 6;
+        this.stiffness[NUM_ACTIVE + 2] = 1;
+        this.stiffness[NUM_ACTIVE + 3] = 2;
+        this.stiffness[NUM_ACTIVE + 4] = 2;
+        this.stiffness[NUM_ACTIVE + 5] = 2;
+
+        // Reusable scratch buffers
+        this.neutral = new Float32Array(2187);
+        this.joints = new Float32Array(12);
+        this.local = new Float32Array(2187);
+        this.verts = new Float32Array(2187);
+        this.turn = new Float32Array(729 * 9);
+        this.design = new Float32Array(729 * 2 * NUM_UNKNOWNS);
+        this.target = new Float32Array(729 * 2);
+        this.rest = new Float32Array(729 * 2);
+        this.weight = new Float32Array(729);
+        this.sysMat = new Float64Array(NUM_UNKNOWNS * NUM_UNKNOWNS);
+        this.rhs = new Float64Array(NUM_UNKNOWNS);
+        this.pull = new Float32Array(NUM_UNKNOWNS);
+        this.errBuf = new Float32Array(729);
+
+        this.reset();
+      }
+
+      reset() {
+        this.identity = null;
+        this.previous = null;
+        this.count = 0;
+      }
+
+      updateIdentity(rawId, whole) {
+        if (this.identity !== null && !whole) return;
+        let sq = 0;
+        for (let i = 0; i < 253; i++) sq += rawId[i] * rawId[i];
+        const rms = Math.sqrt(sq / 253);
+        const div = Math.max(1.0, rms / 1.5);
+        const scaled = new Float32Array(253);
+        for (let i = 0; i < 253; i++) scaled[i] = rawId[i] / div;
+
+        this.count++;
+        const share = Math.max(1 / this.count, 0.0025);
+        if (this.identity === null) {
+          this.identity = scaled;
+        } else {
+          for (let i = 0; i < 253; i++) {
+            this.identity[i] += share * (scaled[i] - this.identity[i]);
+          }
+        }
+
+        // Recompute neutral (729, 3) and joints (4, 3)
+        this.neutral.set(this.template);
+        for (let m = 0; m < 253; m++) {
+          const c = this.identity[m];
+          if (c === 0) continue;
+          const off = m * 2187;
+          for (let k = 0; k < 2187; k++) this.neutral[k] += c * this.identityBasis[off + k];
+        }
+        this.joints.set(this.jointsBase);
+        for (let m = 0; m < 253; m++) {
+          const c = this.identity[m];
+          if (c === 0) continue;
+          const off = m * 12;
+          for (let k = 0; k < 12; k++) this.joints[k] += c * this.jointBasis[off + k];
+        }
+      }
+
+      skin(expression, rotations, translation) {
+        this.local.set(this.neutral);
+        for (let m = 0; m < 383; m++) {
+          const c = expression[m];
+          if (Math.abs(c) < 1e-7) continue;
+          const off = m * 2187;
+          for (let k = 0; k < 2187; k++) this.local[k] += c * this.expressionBasis[off + k];
+        }
+
+        const pose = new Float32Array(rotations); // 4x9
+        const world = new Float32Array(this.joints); // 4x3
+        world[0] += translation[0];
+        world[1] += translation[1];
+        world[2] += translation[2];
+
+        const parents = [[-1, 0], [0, 1], [1, 2], [1, 3]];
+        const tmpR = new Float32Array(9);
+        for (let idx = 1; idx < 4; idx++) {
+          const p = parents[idx][0], j = parents[idx][1];
+          const pR = pose.subarray(p * 9, p * 9 + 9);
+          const jR = pose.subarray(j * 9, j * 9 + 9);
+          mat3Mul(pR, jR, tmpR);
+          pose.set(tmpR, j * 9);
+          const dx = this.joints[j * 3] - this.joints[p * 3];
+          const dy = this.joints[j * 3 + 1] - this.joints[p * 3 + 1];
+          const dz = this.joints[j * 3 + 2] - this.joints[p * 3 + 2];
+          world[j * 3]     = world[p * 3]     + pR[0] * dx + pR[1] * dy + pR[2] * dz;
+          world[j * 3 + 1] = world[p * 3 + 1] + pR[3] * dx + pR[4] * dy + pR[5] * dz;
+          world[j * 3 + 2] = world[p * 3 + 2] + pR[6] * dx + pR[7] * dy + pR[8] * dz;
+        }
+
+        const shift = new Float32Array(12);
+        for (let j = 0; j < 4; j++) {
+          const R = pose.subarray(j * 9, j * 9 + 9);
+          const jx = this.joints[j * 3], jy = this.joints[j * 3 + 1], jz = this.joints[j * 3 + 2];
+          shift[j * 3]     = world[j * 3]     - (R[0] * jx + R[1] * jy + R[2] * jz);
+          shift[j * 3 + 1] = world[j * 3 + 1] - (R[3] * jx + R[4] * jy + R[5] * jz);
+          shift[j * 3 + 2] = world[j * 3 + 2] - (R[6] * jx + R[7] * jy + R[8] * jz);
+        }
+
+        for (let v = 0; v < 729; v++) {
+          const w0 = this.weights[v * 4], w1 = this.weights[v * 4 + 1],
+                w2 = this.weights[v * 4 + 2], w3 = this.weights[v * 4 + 3];
+          const tOff = v * 9;
+          for (let k = 0; k < 9; k++) {
+            this.turn[tOff + k] = w0 * pose[k] + w1 * pose[9 + k] + w2 * pose[18 + k] + w3 * pose[27 + k];
+          }
+          const sx = w0 * shift[0] + w1 * shift[3] + w2 * shift[6] + w3 * shift[9];
+          const sy = w0 * shift[1] + w1 * shift[4] + w2 * shift[7] + w3 * shift[10];
+          const sz = w0 * shift[2] + w1 * shift[5] + w2 * shift[8] + w3 * shift[11];
+          const lx = this.local[v * 3], ly = this.local[v * 3 + 1], lz = this.local[v * 3 + 2];
+          this.verts[v * 3]     = this.turn[tOff]     * lx + this.turn[tOff + 1] * ly + this.turn[tOff + 2] * lz + sx;
+          this.verts[v * 3 + 1] = this.turn[tOff + 3] * lx + this.turn[tOff + 4] * ly + this.turn[tOff + 5] * lz + sy;
+          this.verts[v * 3 + 2] = this.turn[tOff + 6] * lx + this.turn[tOff + 7] * ly + this.turn[tOff + 8] * lz + sz;
+        }
+        return { verts: this.verts, turn: this.turn, pose, world };
+      }
+
+      refine(estimate, points, sigma, inside, camera) {
+        let insideCount = 0;
+        for (let i = 0; i < 729; i++) if (inside[i]) insideCount++;
+        this.updateIdentity(estimate.identity, insideCount / 729 >= 0.9);
+
+        const expression = new Float32Array(estimate.expression);
+        const rotations = new Float32Array(estimate.rotations);
+        const rawId = estimate.identity;
+
+        // own joints for network's raw identity
+        const own = new Float32Array(this.jointsBase);
+        for (let m = 0; m < 253; m++) {
+          const c = rawId[m];
+          if (c === 0) continue;
+          const off = m * 12;
+          for (let k = 0; k < 12; k++) own[k] += c * this.jointBasis[off + k];
+        }
+        const R0 = rotations.subarray(0, 9);
+        const dOwnX = own[3] - own[0], dOwnY = own[4] - own[1], dOwnZ = own[5] - own[2];
+        const centreX = own[0] + estimate.translation[0] + R0[0] * dOwnX + R0[1] * dOwnY + R0[2] * dOwnZ;
+        const centreY = own[1] + estimate.translation[1] + R0[3] * dOwnX + R0[4] * dOwnY + R0[5] * dOwnZ;
+        const centreZ = own[2] + estimate.translation[2] + R0[6] * dOwnX + R0[7] * dOwnY + R0[8] * dOwnZ;
+
+        const dJX = this.joints[3] - this.joints[0], dJY = this.joints[4] - this.joints[1], dJZ = this.joints[5] - this.joints[2];
+        let translation = new Float32Array([
+          centreX - (R0[0] * dJX + R0[1] * dJY + R0[2] * dJZ) - this.joints[0],
+          centreY - (R0[3] * dJX + R0[4] * dJY + R0[5] * dJZ) - this.joints[1],
+          centreZ - (R0[6] * dJX + R0[7] * dJY + R0[8] * dJZ) - this.joints[2],
+        ]);
+
+        const { verts, turn, pose, world } = this.skin(expression, rotations, translation);
+        let minZ = Infinity;
+        for (let v = 0; v < 729; v++) if (verts[v * 3 + 2] < minZ) minZ = verts[v * 3 + 2];
+        if (minZ < 0.03) return null;
+
+        const f = camera[0], midX = camera[2], midY = camera[5];
+        const scaleMm = 1000 / f;
+
+        // Compute error, median before, median sigma, weights, design matrix & target
+        let errN = 0, sigN = 0;
+        const sigBuf = new Float32Array(insideCount);
+        for (let v = 0; v < 729; v++) {
+          const vx = verts[v * 3], vy = verts[v * 3 + 1], vz = verts[v * 3 + 2];
+          const x = vx / vz, y = vy / vz;
+          let ex = 0, ey = 0;
+          if (inside[v]) {
+            ex = points[v * 2] - (x * f + midX);
+            ey = points[v * 2 + 1] - (y * f + midY);
+            this.errBuf[errN++] = Math.hypot(ex, ey);
+            sigBuf[sigN++] = sigma[v];
+          }
+          const zMm = vz * scaleMm;
+          this.target[v * 2] = ex * zMm;
+          this.target[v * 2 + 1] = ey * zMm;
+
+          // project @ turn: 2x3 matrix P_T = [[t0 - x*t6, t1 - x*t7, t2 - x*t8], [t3 - y*t6, t4 - y*t7, t5 - y*t8]]
+          const tOff = v * 9;
+          const pt00 = turn[tOff]     - x * turn[tOff + 6];
+          const pt01 = turn[tOff + 1] - x * turn[tOff + 7];
+          const pt02 = turn[tOff + 2] - x * turn[tOff + 8];
+          const pt10 = turn[tOff + 3] - y * turn[tOff + 6];
+          const pt11 = turn[tOff + 4] - y * turn[tOff + 7];
+          const pt12 = turn[tOff + 5] - y * turn[tOff + 8];
+
+          const row0 = (v * 2) * NUM_UNKNOWNS;
+          const row1 = row0 + NUM_UNKNOWNS;
+          const bxOff = (v * 3) * NUM_ACTIVE;
+          const byOff = bxOff + NUM_ACTIVE;
+          const bzOff = byOff + NUM_ACTIVE;
+          for (let a = 0; a < NUM_ACTIVE; a++) {
+            const bx = this.basis[bxOff + a], by = this.basis[byOff + a], bz = this.basis[bzOff + a];
+            this.design[row0 + a] = pt00 * bx + pt01 * by + pt02 * bz;
+            this.design[row1 + a] = pt10 * bx + pt11 * by + pt12 * bz;
+          }
+
+          // Rigid columns: shift (3) + turn about head joint (3)
+          const rx = (vx - centreX) * 10, ry = (vy - centreY) * 10, rz = (vz - centreZ) * 10;
+          // rigid = [[1,0,0, 0, rz, -ry], [0,1,0, -rz, 0, rx], [0,0,1, ry, -rx, 0]]
+          // project = [[1, 0, -x], [0, 1, -y]]
+          this.design[row0 + NUM_ACTIVE + 0] = 1;
+          this.design[row0 + NUM_ACTIVE + 1] = 0;
+          this.design[row0 + NUM_ACTIVE + 2] = -x;
+          this.design[row0 + NUM_ACTIVE + 3] = -x * ry;
+          this.design[row0 + NUM_ACTIVE + 4] = rz + x * rx;
+          this.design[row0 + NUM_ACTIVE + 5] = -ry;
+
+          this.design[row1 + NUM_ACTIVE + 0] = 0;
+          this.design[row1 + NUM_ACTIVE + 1] = 1;
+          this.design[row1 + NUM_ACTIVE + 2] = -y;
+          this.design[row1 + NUM_ACTIVE + 3] = -rz - y * ry;
+          this.design[row1 + NUM_ACTIVE + 4] = y * rx;
+          this.design[row1 + NUM_ACTIVE + 5] = rx;
+        }
+
+        const before = medianOf(this.errBuf, errN);
+        const sMed = Math.max(medianOf(sigBuf, sigN), 1e-6);
+        for (let v = 0; v < 729; v++) {
+          if (inside[v]) {
+            const r = sigma[v] / sMed;
+            this.weight[v] = (this.trust[v] * 2) / (1 + r * r);
+          } else {
+            this.weight[v] = 0;
+          }
+        }
+
+        this.pull.fill(0);
+        if (this.previous !== null) {
+          for (let a = 0; a < NUM_ACTIVE; a++) {
+            this.pull[a] = 2.75 * (this.previous[a] - expression[ACTIVE[a]]);
+          }
+        }
+
+        this.rest.set(this.target);
+        let step = null;
+        for (let iter = 0; iter < 2; iter++) {
+          this.sysMat.fill(0);
+          for (let i = 0; i < NUM_UNKNOWNS; i++) this.rhs[i] = this.pull[i];
+
+          for (let v = 0; v < 729; v++) {
+            const w0 = this.weight[v];
+            if (w0 === 0) continue;
+            const rLen = Math.hypot(this.rest[v * 2], this.rest[v * 2 + 1]);
+            const w = w0 * Math.min(1, 3 / Math.max(rLen, 1e-3));
+
+            for (let dim = 0; dim < 2; dim++) {
+              const rIdx = v * 2 + dim;
+              const dOff = rIdx * NUM_UNKNOWNS;
+              const tv = this.target[rIdx] * w;
+              // Accumulate upper/lower symmetric A^T W A and A^T W t
+              for (let i = 0; i < NUM_UNKNOWNS; i++) {
+                const di = this.design[dOff + i];
+                if (di === 0) continue;
+                const wdi = w * di;
+                this.rhs[i] += di * tv;
+                const matRow = i * NUM_UNKNOWNS;
+                for (let j = i; j < NUM_UNKNOWNS; j++) {
+                  this.sysMat[matRow + j] += wdi * this.design[dOff + j];
+                }
+              }
+            }
+          }
+          // Mirror upper triangle to lower & add stiffness diagonal
+          for (let i = 0; i < NUM_UNKNOWNS; i++) {
+            this.sysMat[i * NUM_UNKNOWNS + i] += this.stiffness[i];
+            for (let j = i + 1; j < NUM_UNKNOWNS; j++) {
+              this.sysMat[j * NUM_UNKNOWNS + i] = this.sysMat[i * NUM_UNKNOWNS + j];
+            }
+          }
+
+          step = solveSPD(this.sysMat, this.rhs, NUM_UNKNOWNS);
+          if (iter === 0) {
+            for (let rIdx = 0; rIdx < 1458; rIdx++) {
+              const dOff = rIdx * NUM_UNKNOWNS;
+              let dot = 0;
+              for (let j = 0; j < NUM_UNKNOWNS; j++) dot += this.design[dOff + j] * step[j];
+              this.rest[rIdx] = this.target[rIdx] - dot;
+            }
+          }
+        }
+
+        // Clip step
+        for (let a = 0; a < NUM_ACTIVE; a++) step[a] = Math.max(-1.8, Math.min(1.8, step[a]));
+        for (let k = 0; k < 3; k++) step[NUM_ACTIVE + k] = Math.max(-80, Math.min(80, step[NUM_ACTIVE + k]));
+        for (let k = 3; k < 6; k++) step[NUM_ACTIVE + k] = Math.max(-14, Math.min(14, step[NUM_ACTIVE + k]));
+
+        let fix = rodrigues(step[NUM_ACTIVE + 3] * 0.01, step[NUM_ACTIVE + 4] * 0.01, step[NUM_ACTIVE + 5] * 0.01);
+        let movedX = centreX + step[NUM_ACTIVE] * 0.001;
+        let movedY = centreY + step[NUM_ACTIVE + 1] * 0.001;
+        let movedZ = centreZ + step[NUM_ACTIVE + 2] * 0.001;
+
+        const refined = new Float32Array(2187);
+        errN = 0;
+        for (let v = 0; v < 729; v++) {
+          let bx = 0, by = 0, bz = 0;
+          const bxOff = (v * 3) * NUM_ACTIVE;
+          const byOff = bxOff + NUM_ACTIVE;
+          const bzOff = byOff + NUM_ACTIVE;
+          for (let a = 0; a < NUM_ACTIVE; a++) {
+            const sa = step[a];
+            bx += this.basis[bxOff + a] * sa;
+            by += this.basis[byOff + a] * sa;
+            bz += this.basis[bzOff + a] * sa;
+          }
+          const tOff = v * 9;
+          const dbx = (turn[tOff]     * bx + turn[tOff + 1] * by + turn[tOff + 2] * bz) * 0.001;
+          const dby = (turn[tOff + 3] * bx + turn[tOff + 4] * by + turn[tOff + 5] * bz) * 0.001;
+          const dbz = (turn[tOff + 6] * bx + turn[tOff + 7] * by + turn[tOff + 8] * bz) * 0.001;
+
+          const px = verts[v * 3]     - centreX + dbx;
+          const py = verts[v * 3 + 1] - centreY + dby;
+          const pz = verts[v * 3 + 2] - centreZ + dbz;
+
+          const rx = fix[0] * px + fix[1] * py + fix[2] * pz + movedX;
+          const ry = fix[3] * px + fix[4] * py + fix[5] * pz + movedY;
+          const rz = fix[6] * px + fix[7] * py + fix[8] * pz + movedZ;
+          refined[v * 3] = rx; refined[v * 3 + 1] = ry; refined[v * 3 + 2] = rz;
+
+          if (inside[v]) {
+            const ex = points[v * 2] - ((rx / rz) * f + midX);
+            const ey = points[v * 2 + 1] - ((ry / rz) * f + midY);
+            this.errBuf[errN++] = Math.hypot(ex, ey);
+          }
+        }
+
+        let after = medianOf(this.errBuf, errN);
+        let usedVerts = refined;
+        if (after <= before) {
+          for (let a = 0; a < NUM_ACTIVE; a++) expression[ACTIVE[a]] += step[a];
+          const newR0 = mat3Mul(fix, rotations.subarray(0, 9));
+          rotations.set(newR0, 0);
+          const dwx = world[0] - centreX, dwy = world[1] - centreY, dwz = world[2] - centreZ;
+          translation[0] = fix[0] * dwx + fix[1] * dwy + fix[2] * dwz + movedX - this.joints[0];
+          translation[1] = fix[3] * dwx + fix[4] * dwy + fix[5] * dwz + movedY - this.joints[1];
+          translation[2] = fix[6] * dwx + fix[7] * dwy + fix[8] * dwz + movedZ - this.joints[2];
+        } else {
+          fix = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+          movedX = centreX; movedY = centreY; movedZ = centreZ;
+          usedVerts = verts;
+          after = before;
+        }
+
+        // Check max span of points
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < 729; i++) {
+          const px = points[i * 2], py = points[i * 2 + 1];
+          if (px < minX) minX = px; if (px > maxX) maxX = px;
+          if (py < minY) minY = py; if (py > maxY) maxY = py;
+        }
+        const span = Math.max(maxX - minX, maxY - minY);
+        if (after > 0.055 * span) return null;
+
+        this.previous = new Float32Array(NUM_ACTIVE);
+        for (let a = 0; a < NUM_ACTIVE; a++) this.previous[a] = expression[ACTIVE[a]];
+
+        // Eyeball iris gaze refinement (left = joint 2, right = joint 3)
+        const headPose = mat3Mul(fix, pose.subarray(9, 18));
+        const irises = [IRIS_LEFT, IRIS_RIGHT];
+        for (let eye = 0; eye < 2; eye++) {
+          const j = 2 + eye;
+          const dwx = world[j * 3] - centreX, dwy = world[j * 3 + 1] - centreY, dwz = world[j * 3 + 2] - centreZ;
+          const jx = fix[0] * dwx + fix[1] * dwy + fix[2] * dwz + movedX;
+          const jy = fix[3] * dwx + fix[4] * dwy + fix[5] * dwz + movedY;
+          const jz = fix[6] * dwx + fix[7] * dwy + fix[8] * dwz + movedZ;
+          this.aim(rotations, j, irises[eye], [jx, jy, jz], headPose, usedVerts, points, camera);
+        }
+
+        return {
+          expression,
+          identity: new Float32Array(this.identity),
+          rotations,
+          translation,
+          reprojErrorPx: after,
+        };
+      }
+
+      aim(rotations, j, indices, joint, head, verts, points, camera) {
+        for (const idx of indices) if (this.weight[idx] <= 0) return;
+        const f = camera[0], midX = camera[2], midY = camera[5];
+        let s00 = 0, s01 = 0, s11 = 0, b0 = 0, b1 = 0;
+
+        for (const idx of indices) {
+          const vx = verts[idx * 3], vy = verts[idx * 3 + 1], vz = verts[idx * 3 + 2];
+          const x = vx / vz, y = vy / vz;
+          const dx = vx - joint[0], dy = vy - joint[1], dz = vz - joint[2];
+          // arm = (v - joint) @ head (row vector times head)
+          const ax = dx * head[0] + dy * head[3] + dz * head[6];
+          const ay = dx * head[1] + dy * head[4] + dz * head[7];
+          const az = dx * head[2] + dy * head[5] + dz * head[8];
+
+          const invZ = f / vz;
+          // slope[0, c] = (head[0, c] - x * head[2, c]) * invZ
+          // slope[1, c] = (head[1, c] - y * head[2, c]) * invZ
+          const sl00 = (head[0] - x * head[6]) * invZ;
+          const sl01 = (head[1] - x * head[7]) * invZ;
+          const sl02 = (head[2] - x * head[8]) * invZ;
+          const sl10 = (head[3] - y * head[6]) * invZ;
+          const sl11 = (head[4] - y * head[7]) * invZ;
+          const sl12 = (head[5] - y * head[8]) * invZ;
+
+          const d00 = sl02 * ay - sl01 * az;
+          const d01 = sl00 * az - sl02 * ax;
+          const d10 = sl12 * ay - sl11 * az;
+          const d11 = sl10 * az - sl12 * ax;
+
+          const ex = points[idx * 2] - (x * f + midX);
+          const ey = points[idx * 2 + 1] - (y * f + midY);
+          const w = this.weight[idx] / 0.3;
+
+          s00 += w * (d00 * d00 + d10 * d10);
+          s01 += w * (d00 * d01 + d10 * d11);
+          s11 += w * (d01 * d01 + d11 * d11);
+          b0 += w * (d00 * ex + d10 * ey);
+          b1 += w * (d01 * ex + d11 * ey);
+        }
+
+        const reg = 0.1 * (s00 + s11) + 1e-5;
+        s00 += reg; s11 += reg;
+        const det = s00 * s11 - s01 * s01;
+        if (Math.abs(det) < 1e-12) return;
+        let p0 = (s11 * b0 - s01 * b1) / det;
+        let p1 = (-s01 * b0 + s00 * b1) / det;
+        const norm = Math.hypot(p0, p1);
+        const s = Math.min(1, 0.21 / Math.max(1e-6, norm));
+        p0 *= s; p1 *= s;
+
+        const Rfix = rodrigues(p0, p1, 0);
+        const newRj = mat3Mul(Rfix, rotations.subarray(j * 9, j * 9 + 9));
+        rotations.set(newRj, j * 9);
+      }
+    }
+
+    // =========================================================================
+    // GNM V4 LITE ONNX ESTIMATOR
+    // =========================================================================
+    class GNMLiteEstimator {
+      constructor() {
+        this.fdSession = null;
+        this.lmSession = null;
+        this.paramsSession = null;
+        this.refiner = null;
+        this.geometry = null;
+        this.activeBackend = 'wasm';
+        this.points = null;
+
+        // Reusable offscreen canvases for YuNet (640x640) and GLR landmarks (448x448)
+        this.fdCanvas = document.createElement('canvas');
+        this.fdCanvas.width = YUNET_SIZE;
+        this.fdCanvas.height = YUNET_SIZE;
+        this.fdCtx = this.fdCanvas.getContext('2d', { willReadFrequently: true });
+        this.fdBuffer = new Float32Array(3 * YUNET_SIZE * YUNET_SIZE);
+
+        this.lmCanvas = document.createElement('canvas');
+        this.lmCanvas.width = LANDMARK_SIZE;
+        this.lmCanvas.height = LANDMARK_SIZE;
+        this.lmCtx = this.lmCanvas.getContext('2d', { willReadFrequently: true });
+        this.lmBuffer = new Uint8Array(LANDMARK_SIZE * LANDMARK_SIZE * 3);
+
+        this.rawModels = {};
+      }
+
+      async load(backendPref = 'auto', onProgress) {
+        const files = [
+          { key: 'fd', url: `${HF_LITE}/face_detector.onnx`, est: 232589, label: 'face_detector.onnx' },
+          { key: 'params', url: `${HF_LITE}/params.onnx`, est: 1867024, label: 'params.onnx' },
+          { key: 'geom', url: `${HF_LITE}/geometry.npz`, est: 2477974, label: 'geometry.npz' },
+          { key: 'lm', url: `${HF_LITE}/landmarks.onnx`, est: 33320555, label: 'landmarks.onnx' },
+        ];
+        const totalEst = files.reduce((a, f) => a + f.est, 0);
+        const loadedMap = new Map();
+        let allCached = true;
+
+        for (const f of files) {
+          if (!this.rawModels[f.key]) {
+            this.rawModels[f.key] = await fetchCachedArrayBuffer(f.url, (rec, tot, cached) => {
+              if (!cached) allCached = false;
+              loadedMap.set(f.key, { rec, tot: tot || f.est });
+              let sumRec = 0, sumTot = 0;
+              for (const item of files) {
+                const st = loadedMap.get(item.key);
+                sumRec += st ? st.rec : 0;
+                sumTot += st ? st.tot : item.est;
+              }
+              if (onProgress) onProgress(sumRec / Math.max(sumTot, totalEst), f.label, sumRec, sumTot, cached);
+            });
+          }
+        }
+
+        if (onProgress) onProgress(0.98, 'Parsing geometry & compiling ONNX sessions…', totalEst, totalEst, allCached);
+
+        if (!this.geometry) {
+          this.geometry = await parseNpz(this.rawModels.geom);
+          this.refiner = new Refiner(this.geometry);
+        }
+
+        await this.initSessions(backendPref);
+      }
+
+      async initSessions(backendPref = 'auto') {
+        // Tiny models run blazingly fast and reliably on WASM
+        const wasmOpts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+        const wasmBasicOpts = { executionProviders: ['wasm'], graphOptimizationLevel: 'basic' };
+        if (!this.fdSession) {
+          this.fdSession = await ort.InferenceSession.create(this.rawModels.fd.slice(0), wasmOpts);
+        }
+        if (!this.paramsSession) {
+          // Use 'basic' optimization level to avoid GatherSliceToSplitFusion node-name collisions
+          this.paramsSession = await ort.InferenceSession.create(this.rawModels.params.slice(0), wasmBasicOpts);
+        }
+
+        // Landmarks model (33MB) benefits massively from WebGPU when available
+        const tryWebGPU = (backendPref === 'auto' || backendPref === 'webgpu') && ('gpu' in navigator);
+        if (this.lmSession) {
+          try { await this.lmSession.release(); } catch (_) {}
+          this.lmSession = null;
+        }
+
+        if (tryWebGPU) {
+          try {
+            const adapter = await navigator.gpu.requestAdapter();
+            if (!adapter) throw new Error('No WebGPU adapter');
+            const sess = await ort.InferenceSession.create(this.rawModels.lm.slice(0), {
+              executionProviders: ['webgpu'],
+              graphOptimizationLevel: 'all',
+            });
+            // Verify WebGPU handles uint8 input cleanly with a 1-frame warmup
+            const dummy = new ort.Tensor('uint8', this.lmBuffer, [1, LANDMARK_SIZE, LANDMARK_SIZE, 3]);
+            await sess.run({ image: dummy });
+            this.lmSession = sess;
+            this.activeBackend = 'webgpu';
+            return;
+          } catch (err) {
+            console.warn('WebGPU unavailable or incompatible for landmarks.onnx, falling back to WASM:', err);
+            if (backendPref === 'webgpu') {
+              showToast('WebGPU failed on this device; falling back to WASM');
+            }
+          }
+        }
+
+        this.lmSession = await ort.InferenceSession.create(this.rawModels.lm.slice(0), wasmOpts);
+        this.activeBackend = 'wasm';
+      }
+
+      reset() {
+        this.points = null;
+        if (this.refiner) this.refiner.reset();
+      }
+
+      async findFace(sourceCanvas) {
+        const w = sourceCanvas.width, h = sourceCanvas.height;
+        const scale = YUNET_SIZE / Math.max(w, h);
+        const nw = Math.max(1, Math.round(w * scale));
+        const nh = Math.max(1, Math.round(h * scale));
+
+        this.fdCtx.fillStyle = '#000';
+        this.fdCtx.fillRect(0, 0, YUNET_SIZE, YUNET_SIZE);
+        this.fdCtx.drawImage(sourceCanvas, 0, 0, w, h, 0, 0, nw, nh);
+
+        const imgData = this.fdCtx.getImageData(0, 0, YUNET_SIZE, YUNET_SIZE).data;
+        const plane = YUNET_SIZE * YUNET_SIZE;
+        const buf = this.fdBuffer;
+        // YuNet expects NCHW float32 BGR in [0..255]
+        for (let i = 0; i < plane; i++) {
+          const p = i * 4;
+          buf[i]             = imgData[p + 2]; // B
+          buf[plane + i]     = imgData[p + 1]; // G
+          buf[plane * 2 + i] = imgData[p];     // R
+        }
+
+        const inputTensor = new ort.Tensor('float32', buf, [1, 3, YUNET_SIZE, YUNET_SIZE]);
+        const outs = await this.fdSession.run({ input: inputTensor });
+
+        let bestMetric = -1;
+        let bestBox = null;
+        for (const stride of [8, 16, 32]) {
+          const cls = outs[`cls_${stride}`].data;
+          const obj = outs[`obj_${stride}`].data;
+          const bbox = outs[`bbox_${stride}`].data;
+          const cols = YUNET_SIZE / stride;
+          const n = cls.length;
+          for (let idx = 0; idx < n; idx++) {
+            const cVal = Math.max(0, Math.min(1, cls[idx]));
+            const oVal = Math.max(0, Math.min(1, obj[idx]));
+            const score = Math.sqrt(cVal * oVal);
+            if (score < 0.65) continue;
+            const row = Math.floor(idx / cols);
+            const col = idx - row * cols;
+            const bOff = idx * 4;
+            const cx = (col + bbox[bOff]) * stride;
+            const cy = (row + bbox[bOff + 1]) * stride;
+            const bw = Math.exp(bbox[bOff + 2]) * stride;
+            const bh = Math.exp(bbox[bOff + 3]) * stride;
+            const metric = bw * bh * score;
+            if (metric > bestMetric) {
+              bestMetric = metric;
+              const x1 = (cx - bw * 0.5) / scale;
+              const y1 = (cy - bh * 0.5) / scale;
+              bestBox = [x1, y1, bw / scale, bh / scale];
+            }
+          }
+        }
+        if (!bestBox) return null;
+        const [x, y, bw, bh] = bestBox;
+        return [
+          [x, y - bh * 0.12],
+          [x + bw, y + bh],
+        ];
+      }
+
+      async findLandmarks(sourceCanvas, areaPoints) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        if (areaPoints.length === 2 && Array.isArray(areaPoints[0])) {
+          minX = Math.min(areaPoints[0][0], areaPoints[1][0]);
+          maxX = Math.max(areaPoints[0][0], areaPoints[1][0]);
+          minY = Math.min(areaPoints[0][1], areaPoints[1][1]);
+          maxY = Math.max(areaPoints[0][1], areaPoints[1][1]);
+        } else {
+          for (let i = 0; i < 729; i++) {
+            const px = areaPoints[i * 2], py = areaPoints[i * 2 + 1];
+            if (px < minX) minX = px; if (px > maxX) maxX = px;
+            if (py < minY) minY = py; if (py > maxY) maxY = py;
+          }
+        }
+
+        const side = Math.max(maxX - minX, maxY - minY) * 1.2;
+        if (!Number.isFinite(side) || side < 8) return null;
+        const cx = (minX + maxX) * 0.5 - side * 0.5;
+        const cy = (minY + maxY) * 0.5 - side * 0.5;
+        const scale = LANDMARK_SIZE / side;
+
+        const ctx = this.lmCtx;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, LANDMARK_SIZE, LANDMARK_SIZE);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
+        ctx.drawImage(sourceCanvas, 0, 0);
+
+        const rgba = ctx.getImageData(0, 0, LANDMARK_SIZE, LANDMARK_SIZE).data;
+        const rgb = this.lmBuffer;
+        const nPx = LANDMARK_SIZE * LANDMARK_SIZE;
+        for (let i = 0, j = 0, k = 0; i < nPx; i++, j += 4, k += 3) {
+          rgb[k]     = rgba[j];
+          rgb[k + 1] = rgba[j + 1];
+          rgb[k + 2] = rgba[j + 2];
+        }
+
+        const inputTensor = new ort.Tensor('uint8', rgb, [1, LANDMARK_SIZE, LANDMARK_SIZE, 3]);
+        const outs = await this.lmSession.run({ image: inputTensor });
+        const rawPts = outs.landmarks_pixel.data;
+        const rawVar = outs.landmarks_variances.data;
+
+        const points = new Float32Array(729 * 2);
+        const sigma = new Float32Array(729);
+        const invScale = 1 / scale;
+        for (let i = 0; i < 729; i++) {
+          points[i * 2]     = rawPts[i * 2] * invScale + cx;
+          points[i * 2 + 1] = rawPts[i * 2 + 1] * invScale + cy;
+          sigma[i] = Math.sqrt(Math.max(rawVar[i], 0)) / LANDMARK_SIZE;
+        }
+        return { points, sigma };
+      }
+
+      async estimate(sourceCanvas, fovDeg = 60, useRefine = true) {
+        const t0 = performance.now();
+        const w = sourceCanvas.width, h = sourceCanvas.height;
+
+        let area = this.points;
+        if (area === null) {
+          area = await this.findFace(sourceCanvas);
+          if (area === null) return null;
+          const pass1 = await this.findLandmarks(sourceCanvas, area);
+          if (!pass1) return null;
+          area = pass1.points;
+        }
+
+        const tLm0 = performance.now();
+        const lm = await this.findLandmarks(sourceCanvas, area);
+        const lmMs = performance.now() - tLm0;
+        this.points = null;
+        if (!lm) return null;
+
+        const { points, sigma } = lm;
+        const inside = new Uint8Array(729);
+        let insideCount = 0;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < 729; i++) {
+          const px = points[i * 2], py = points[i * 2 + 1];
+          if (px < minX) minX = px; if (px > maxX) maxX = px;
+          if (py < minY) minY = py; if (py > maxY) maxY = py;
+          if (px >= 0 && px < w && py >= 0 && py < h) {
+            inside[i] = 1;
+            insideCount++;
+          }
+        }
+        const size = Math.max(maxX - minX, maxY - minY);
+        const medSig = medianOf(sigma, 729);
+        if (!Number.isFinite(size) || size < 48 || medSig > 0.018 || insideCount / 729 < 0.35) {
+          return null;
+        }
+
+        const cam = cameraMatrix(w, h, fovDeg);
+        const tP0 = performance.now();
+        const pOuts = await this.paramsSession.run({
+          points: new ort.Tensor('float32', points, [1, 729, 2]),
+          camera_to_image: new ort.Tensor('float32', cam, [1, 3, 3]),
+        });
+        const paramsMs = performance.now() - tP0;
+
+        if (!pOuts.valid.data[0]) return null;
+
+        let res = {
+          expression: new Float32Array(pOuts['expression.coefficients'].data),
+          identity: new Float32Array(pOuts['identity.coefficients'].data),
+          rotations: new Float32Array(pOuts['rotations.rotmats'].data),
+          translation: new Float32Array(pOuts['translation.camera'].data),
+          reprojErrorPx: null,
+        };
+
+        let refineMs = 0;
+        if (useRefine && this.refiner) {
+          const tR0 = performance.now();
+          const refined = this.refiner.refine(res, points, sigma, inside, cam);
+          refineMs = performance.now() - tR0;
+          if (!refined) return null;
+          res = refined;
+        }
+
+        this.points = points;
+        return {
+          ...res,
+          points,
+          sigma,
+          camera: cam,
+          width: w,
+          height: h,
+          timing: { lmMs, paramsMs, refineMs, totalMs: performance.now() - t0 },
+        };
+      }
+
+      // Compute 729-vertex 3D landmark head in camera space (for instant 3D preview)
+      computeLandmarkVerts3D(result) {
+        const g = this.geometry;
+        const tpl = g.template.data;
+        const idB = g.identity_basis.data;
+        const exB = g.expression_basis.data;
+        const jB = g.joint_basis.data;
+        const j0 = g.joints.data;
+        const weights = g.weights.data;
+
+        const local = new Float32Array(tpl);
+        for (let m = 0; m < 253; m++) {
+          const c = result.identity[m];
+          if (Math.abs(c) < 1e-7) continue;
+          const off = m * 2187;
+          for (let k = 0; k < 2187; k++) local[k] += c * idB[off + k];
+        }
+        for (let m = 0; m < 383; m++) {
+          const c = result.expression[m];
+          if (Math.abs(c) < 1e-7) continue;
+          const off = m * 2187;
+          for (let k = 0; k < 2187; k++) local[k] += c * exB[off + k];
+        }
+
+        const joints = new Float32Array(j0);
+        for (let m = 0; m < 253; m++) {
+          const c = result.identity[m];
+          if (Math.abs(c) < 1e-7) continue;
+          const off = m * 12;
+          for (let k = 0; k < 12; k++) joints[k] += c * jB[off + k];
+        }
+
+        const pose = new Float32Array(result.rotations);
+        const world = new Float32Array(joints);
+        world[0] += result.translation[0];
+        world[1] += result.translation[1];
+        world[2] += result.translation[2];
+        const tmpR = new Float32Array(9);
+        for (const [j, p] of [[1, 0], [2, 1], [3, 1]]) {
+          const pR = pose.subarray(p * 9, p * 9 + 9);
+          mat3Mul(pR, pose.subarray(j * 9, j * 9 + 9), tmpR);
+          pose.set(tmpR, j * 9);
+          const dx = joints[j * 3] - joints[p * 3], dy = joints[j * 3 + 1] - joints[p * 3 + 1], dz = joints[j * 3 + 2] - joints[p * 3 + 2];
+          world[j * 3]     = world[p * 3]     + pR[0] * dx + pR[1] * dy + pR[2] * dz;
+          world[j * 3 + 1] = world[p * 3 + 1] + pR[3] * dx + pR[4] * dy + pR[5] * dz;
+          world[j * 3 + 2] = world[p * 3 + 2] + pR[6] * dx + pR[7] * dy + pR[8] * dz;
+        }
+
+        const shift = new Float32Array(12);
+        for (let j = 0; j < 4; j++) {
+          const R = pose.subarray(j * 9, j * 9 + 9);
+          const jx = joints[j * 3], jy = joints[j * 3 + 1], jz = joints[j * 3 + 2];
+          shift[j * 3]     = world[j * 3]     - (R[0] * jx + R[1] * jy + R[2] * jz);
+          shift[j * 3 + 1] = world[j * 3 + 1] - (R[3] * jx + R[4] * jy + R[5] * jz);
+          shift[j * 3 + 2] = world[j * 3 + 2] - (R[6] * jx + R[7] * jy + R[8] * jz);
+        }
+
+        const out = new Float32Array(2187);
+        for (let v = 0; v < 729; v++) {
+          const w0 = weights[v * 4], w1 = weights[v * 4 + 1], w2 = weights[v * 4 + 2], w3 = weights[v * 4 + 3];
+          const lx = local[v * 3], ly = local[v * 3 + 1], lz = local[v * 3 + 2];
+          let ox = 0, oy = 0, oz = 0;
+          const ws = [w0, w1, w2, w3];
+          for (let j = 0; j < 4; j++) {
+            const wj = ws[j];
+            if (wj === 0) continue;
+            const R = pose.subarray(j * 9, j * 9 + 9);
+            ox += wj * (R[0] * lx + R[1] * ly + R[2] * lz + shift[j * 3]);
+            oy += wj * (R[3] * lx + R[4] * ly + R[5] * lz + shift[j * 3 + 1]);
+            oz += wj * (R[6] * lx + R[7] * ly + R[8] * lz + shift[j * 3 + 2]);
+          }
+          out[v * 3] = ox; out[v * 3 + 1] = oy; out[v * 3 + 2] = oz;
+        }
+        return { verts: out, headCenter: [world[3], world[4], world[5]] };
+      }
+    }
+
+    // =========================================================================
+    // FULL 17,821-VERTEX GNM HEAD V4 MESH EVALUATOR (WITH SPARSE EXPRESSIONS)
+    // =========================================================================
+    class GNMFullHeadModel {
+      constructor(npz) {
+        this.V = 17821;
+        this.template = npz.template_vertex_positions.data;    // (17821, 3)
+        this.jointsBase = npz.template_joint_positions.data;   // (4, 3)
+        this.idBasis = npz.vertex_identity_basis.data;         // (253, 17821, 3)
+        this.jointIdBasis = npz.joint_identity_basis.data;     // (253, 4, 3)
+        this.triangles = npz.triangles.data;                   // (35324, 3)
+        this.groupNames = npz.vertex_group_names.data;         // (46,)
+        this.groups = npz.vertex_groups.data;                  // (46, 17821)
+
+        // Compact skinning weights: (4, 17821) -> per-vertex sparse joints
+        const sw = npz.skinning_weights.data;
+        this.w0 = new Float32Array(this.V);
+        this.w1 = new Float32Array(this.V);
+        this.w2 = new Float32Array(this.V);
+        this.w3 = new Float32Array(this.V);
+        for (let v = 0; v < this.V; v++) {
+          this.w0[v] = sw[v];
+          this.w1[v] = sw[this.V + v];
+          this.w2[v] = sw[2 * this.V + v];
+          this.w3[v] = sw[3 * this.V + v];
+        }
+
+        // Compact expression_basis (383, 17821, 3) -> sparse per mode (5x faster & 4.5x less RAM!)
+        const rawExpr = npz.expression_basis.data;
+        const stride = this.V * 3;
+        this.sparseExpr = new Array(383);
+        for (let m = 0; m < 383; m++) {
+          const base = m * stride;
+          let count = 0;
+          for (let v = 0; v < this.V; v++) {
+            const p = base + v * 3;
+            if (Math.abs(rawExpr[p]) > 1e-6 || Math.abs(rawExpr[p + 1]) > 1e-6 || Math.abs(rawExpr[p + 2]) > 1e-6) {
+              count++;
+            }
+          }
+          const idx = new Uint16Array(count);
+          const dx = new Float32Array(count);
+          const dy = new Float32Array(count);
+          const dz = new Float32Array(count);
+          let k = 0;
+          for (let v = 0; v < this.V; v++) {
+            const p = base + v * 3;
+            const x = rawExpr[p], y = rawExpr[p + 1], z = rawExpr[p + 2];
+            if (Math.abs(x) > 1e-6 || Math.abs(y) > 1e-6 || Math.abs(z) > 1e-6) {
+              idx[k] = v; dx[k] = x; dy[k] = y; dz[k] = z; k++;
+            }
+          }
+          this.sparseExpr[m] = { idx, dx, dy, dz };
+        }
+
+        // Split triangles into main opaque anatomy vs glossy eye_exteriors (cornea)
+        const eeGroupIdx = this.groupNames.indexOf('eye_exteriors');
+        const eeWeights = eeGroupIdx >= 0 ? this.groups.subarray(eeGroupIdx * this.V, (eeGroupIdx + 1) * this.V) : null;
+        const mainTris = [];
+        const corneaTris = [];
+        const numTris = this.triangles.length / 3;
+        for (let t = 0; t < numTris; t++) {
+          const a = this.triangles[t * 3], b = this.triangles[t * 3 + 1], c = this.triangles[t * 3 + 2];
+          if (eeWeights && (eeWeights[a] > 0.5 || eeWeights[b] > 0.5 || eeWeights[c] > 0.5)) {
+            corneaTris.push(a, b, c);
+          } else {
+            mainTris.push(a, b, c);
+          }
+        }
+        this.mainIndices = new Uint32Array(mainTris);
+        this.corneaIndices = new Uint32Array(corneaTris);
+
+        // Compute anatomical vertex colors
+        this.anatomicalColors = this.buildAnatomicalColors();
+
+        // Reusable evaluation buffers
+        this.lastIdentity = null;
+        this.neutral = new Float32Array(this.template);
+        this.joints = new Float32Array(this.jointsBase);
+        this.local = new Float32Array(this.V * 3);
+        this.worldVertsCam = new Float32Array(this.V * 3); // Camera space (X right, Y down, Z forward)
+      }
+
+      buildAnatomicalColors() {
+        const colors = new Float32Array(this.V * 3);
+        // Warm studio skin base
+        for (let v = 0; v < this.V; v++) {
+          colors[v * 3] = 0.84;
+          colors[v * 3 + 1] = 0.69;
+          colors[v * 3 + 2] = 0.60;
+        }
+        const paint = (name, r, g, b, blend = 1.0) => {
+          const gi = this.groupNames.indexOf(name);
+          if (gi < 0) return;
+          const off = gi * this.V;
+          for (let v = 0; v < this.V; v++) {
+            const w = this.groups[off + v] * blend;
+            if (w <= 0.01) continue;
+            const inv = 1 - w;
+            colors[v * 3]     = colors[v * 3]     * inv + r * w;
+            colors[v * 3 + 1] = colors[v * 3 + 1] * inv + g * w;
+            colors[v * 3 + 2] = colors[v * 3 + 2] * inv + b * w;
+          }
+        };
+        paint('upper_lip', 0.72, 0.44, 0.44, 0.65);
+        paint('lower_lip', 0.74, 0.45, 0.45, 0.65);
+        paint('mouth_sock', 0.24, 0.10, 0.11, 1.0);
+        paint('gums', 0.76, 0.43, 0.46, 1.0);
+        paint('tongue', 0.78, 0.39, 0.43, 1.0);
+        paint('teeth', 0.94, 0.92, 0.87, 1.0);
+        paint('scleras', 0.95, 0.95, 0.96, 1.0);
+        paint('irises', 0.24, 0.44, 0.56, 1.0);
+        paint('pupils', 0.05, 0.05, 0.06, 1.0);
+        return colors;
+      }
+
+      updateIdentityIfNeeded(identity) {
+        let diff = 0;
+        if (this.lastIdentity) {
+          for (let i = 0; i < 253; i++) {
+            const d = identity[i] - this.lastIdentity[i];
+            diff += d * d;
+          }
+          if (diff < 1e-4) return;
+        }
+        this.lastIdentity = new Float32Array(identity);
+
+        this.neutral.set(this.template);
+        const stride = this.V * 3;
+        for (let m = 0; m < 253; m++) {
+          const c = identity[m];
+          if (Math.abs(c) < 1e-6) continue;
+          const off = m * stride;
+          for (let k = 0; k < stride; k++) this.neutral[k] += c * this.idBasis[off + k];
+        }
+
+        this.joints.set(this.jointsBase);
+        for (let m = 0; m < 253; m++) {
+          const c = identity[m];
+          if (Math.abs(c) < 1e-6) continue;
+          const off = m * 12;
+          for (let k = 0; k < 12; k++) this.joints[k] += c * this.jointIdBasis[off + k];
+        }
+      }
+
+      evaluate(result, outThreeCentered, outThreeCamSpace) {
+        this.updateIdentityIfNeeded(result.identity);
+
+        // Apply sparse 383-dim expression blendshapes
+        const local = this.local;
+        local.set(this.neutral);
+        const expr = result.expression;
+        for (let m = 0; m < 383; m++) {
+          const c = expr[m];
+          if (Math.abs(c) < 1e-5) continue;
+          const sp = this.sparseExpr[m];
+          const idx = sp.idx, dx = sp.dx, dy = sp.dy, dz = sp.dz;
+          for (let k = 0, len = idx.length; k < len; k++) {
+            const p = idx[k] * 3;
+            local[p]     += c * dx[k];
+            local[p + 1] += c * dy[k];
+            local[p + 2] += c * dz[k];
+          }
+        }
+
+        // Forward kinematics for 4 joints
+        const pose = new Float32Array(result.rotations);
+        const world = new Float32Array(this.joints);
+        world[0] += result.translation[0];
+        world[1] += result.translation[1];
+        world[2] += result.translation[2];
+        const tmpR = new Float32Array(9);
+        for (const [j, p] of [[1, 0], [2, 1], [3, 1]]) {
+          const pR = pose.subarray(p * 9, p * 9 + 9);
+          mat3Mul(pR, pose.subarray(j * 9, j * 9 + 9), tmpR);
+          pose.set(tmpR, j * 9);
+          const dx = this.joints[j * 3] - this.joints[p * 3];
+          const dy = this.joints[j * 3 + 1] - this.joints[p * 3 + 1];
+          const dz = this.joints[j * 3 + 2] - this.joints[p * 3 + 2];
+          world[j * 3]     = world[p * 3]     + pR[0] * dx + pR[1] * dy + pR[2] * dz;
+          world[j * 3 + 1] = world[p * 3 + 1] + pR[3] * dx + pR[4] * dy + pR[5] * dz;
+          world[j * 3 + 2] = world[p * 3 + 2] + pR[6] * dx + pR[7] * dy + pR[8] * dz;
+        }
+
+        const shift = new Float32Array(12);
+        for (let j = 0; j < 4; j++) {
+          const R = pose.subarray(j * 9, j * 9 + 9);
+          const jx = this.joints[j * 3], jy = this.joints[j * 3 + 1], jz = this.joints[j * 3 + 2];
+          shift[j * 3]     = world[j * 3]     - (R[0] * jx + R[1] * jy + R[2] * jz);
+          shift[j * 3 + 1] = world[j * 3 + 1] - (R[3] * jx + R[4] * jy + R[5] * jz);
+          shift[j * 3 + 2] = world[j * 3 + 2] - (R[6] * jx + R[7] * jy + R[8] * jz);
+        }
+
+        // Head center in Three.js coordinates: (world[head].x, -world[head].y, -world[head].z)
+        const hcX = world[3], hcY = -world[4], hcZ = -world[5];
+
+        const w0Arr = this.w0, w1Arr = this.w1, w2Arr = this.w2, w3Arr = this.w3;
+        const p0 = pose, p1 = pose.subarray(9, 18), p2 = pose.subarray(18, 27), p3 = pose.subarray(27, 36);
+        const s0x = shift[0], s0y = shift[1], s0z = shift[2];
+        const s1x = shift[3], s1y = shift[4], s1z = shift[5];
+        const s2x = shift[6], s2y = shift[7], s2z = shift[8];
+        const s3x = shift[9], s3y = shift[10], s3z = shift[11];
+
+        for (let v = 0; v < this.V; v++) {
+          const idx = v * 3;
+          const lx = local[idx], ly = local[idx + 1], lz = local[idx + 2];
+          const w0 = w0Arr[v], w1 = w1Arr[v], w2 = w2Arr[v], w3 = w3Arr[v];
+          let ox = 0, oy = 0, oz = 0;
+          if (w0 !== 0) {
+            ox += w0 * (p0[0] * lx + p0[1] * ly + p0[2] * lz + s0x);
+            oy += w0 * (p0[3] * lx + p0[4] * ly + p0[5] * lz + s0y);
+            oz += w0 * (p0[6] * lx + p0[7] * ly + p0[8] * lz + s0z);
+          }
+          if (w1 !== 0) {
+            ox += w1 * (p1[0] * lx + p1[1] * ly + p1[2] * lz + s1x);
+            oy += w1 * (p1[3] * lx + p1[4] * ly + p1[5] * lz + s1y);
+            oz += w1 * (p1[6] * lx + p1[7] * ly + p1[8] * lz + s1z);
+          }
+          if (w2 !== 0) {
+            ox += w2 * (p2[0] * lx + p2[1] * ly + p2[2] * lz + s2x);
+            oy += w2 * (p2[3] * lx + p2[4] * ly + p2[5] * lz + s2y);
+            oz += w2 * (p2[6] * lx + p2[7] * ly + p2[8] * lz + s2z);
+          }
+          if (w3 !== 0) {
+            ox += w3 * (p3[0] * lx + p3[1] * ly + p3[2] * lz + s3x);
+            oy += w3 * (p3[3] * lx + p3[4] * ly + p3[5] * lz + s3y);
+            oz += w3 * (p3[6] * lx + p3[7] * ly + p3[8] * lz + s3z);
+          }
+
+          // Camera space (X right, Y down, Z forward) -> Three.js (X right, Y up, Z backward)
+          const tx = ox, ty = -oy, tz = -oz;
+          if (outThreeCamSpace) {
+            outThreeCamSpace[idx] = tx;
+            outThreeCamSpace[idx + 1] = ty;
+            outThreeCamSpace[idx + 2] = tz;
+          }
+          if (outThreeCentered) {
+            outThreeCentered[idx] = tx - hcX;
+            outThreeCentered[idx + 1] = ty - hcY;
+            outThreeCentered[idx + 2] = tz - hcZ;
+          }
+        }
+        return { headCenter: [hcX, hcY, hcZ] };
+      }
+    }
+
+    // =========================================================================
+    // THREE.JS STUDIO & AR OVERLAY RENDERER
+    // =========================================================================
+    class StudioRenderer {
+      constructor(container, arCanvas) {
+        this.container = container;
+        this.arCanvas = arCanvas;
+        this.shadeMode = 'anatomical'; // anatomical | clay | wire | points
+        this.framing = 'centered';     // centered | world
+        this.arMode = 'off';           // off | solid | wire
+        this.fullHead = null;
+
+        // --- Main Studio Scene ---
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(36, 1, 0.02, 10);
+        this.camera.position.set(0, 0.04, 0.56);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.08;
+        container.appendChild(this.renderer.domElement);
+
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.08;
+        this.controls.target.set(0, 0.03, 0);
+        this.controls.minDistance = 0.18;
+        this.controls.maxDistance = 2.0;
+
+        this.renderer.domElement.addEventListener('dblclick', () => this.resetCamera());
+
+        // Studio lighting
+        const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9);
+        this.scene.add(hemi);
+        const key = new THREE.DirectionalLight(0xfff5e9, 1.85);
+        key.position.set(0.7, 1.1, 1.4);
+        this.scene.add(key);
+        const fill = new THREE.DirectionalLight(0x93c5fd, 0.75);
+        fill.position.set(-1.1, 0.3, 0.8);
+        this.scene.add(fill);
+        const rim = new THREE.DirectionalLight(0x34d399, 0.9);
+        rim.position.set(0.0, 0.8, -1.3);
+        this.scene.add(rim);
+
+        // Subtle studio reference grid
+        this.grid = new THREE.GridHelper(0.9, 18, 0x2a364f, 0x182032);
+        this.grid.position.y = -0.18;
+        this.scene.add(this.grid);
+
+        // 729-point 3D landmark cloud (available immediately before full mesh downloads)
+        const ptGeo = new THREE.BufferGeometry();
+        this.ptPositions = new Float32Array(729 * 3);
+        this.ptColors = new Float32Array(729 * 3);
+        for (let i = 0; i < 729; i++) {
+          let r = 0.22, g = 0.85, b = 0.62; // face emerald
+          if (i >= 663) { r = 0.98; g = 0.45; b = 0.56; } // tongue pink
+          else if (IRIS_LEFT.includes(i) || IRIS_RIGHT.includes(i)) { r = 0.22; g = 0.75; b = 0.98; } // iris cyan
+          this.ptColors[i * 3] = r; this.ptColors[i * 3 + 1] = g; this.ptColors[i * 3 + 2] = b;
+        }
+        ptGeo.setAttribute('position', new THREE.BufferAttribute(this.ptPositions, 3));
+        ptGeo.setAttribute('color', new THREE.BufferAttribute(this.ptColors, 3));
+        const ptMat = new THREE.PointsMaterial({ size: 0.0055, vertexColors: true, sizeAttenuation: true });
+        this.pointsCloud = new THREE.Points(ptGeo, ptMat);
+        this.pointsCloud.visible = false;
+        this.scene.add(this.pointsCloud);
+
+        // Full GNM Head meshes (created once gnm_head.npz loads)
+        this.headGroup = new THREE.Group();
+        this.scene.add(this.headGroup);
+        this.mainMesh = null;
+        this.wireMesh = null;
+        this.corneaMesh = null;
+        this.sharedPositions = null;
+
+        // --- AR Overlay Three.js Scene ---
+        this.arScene = new THREE.Scene();
+        this.arCamera = new THREE.PerspectiveCamera(45, 1, 0.02, 10);
+        this.arCamera.position.set(0, 0, 0);
+        this.arCamera.lookAt(0, 0, -1);
+
+        this.arRenderer = new THREE.WebGLRenderer({ canvas: arCanvas, antialias: true, alpha: true });
+        this.arRenderer.setClearColor(0x000000, 0);
+        this.arRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.arRenderer.toneMappingExposure = 1.05;
+
+        const arHemi = new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.0);
+        this.arScene.add(arHemi);
+        const arKey = new THREE.DirectionalLight(0xfff5e9, 1.7);
+        arKey.position.set(0.5, 0.9, 1.4);
+        this.arScene.add(arKey);
+        const arRim = new THREE.DirectionalLight(0x38bdf8, 0.7);
+        arRim.position.set(-0.9, 0.2, 0.6);
+        this.arScene.add(arRim);
+
+        this.arMainMesh = null;
+        this.arWireMesh = null;
+        this.arPositions = null;
+
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.animate();
+      }
+
+      attachFullHead(fullHeadModel) {
+        this.fullHead = fullHeadModel;
+        const V = fullHeadModel.V;
+
+        this.sharedPositions = new Float32Array(fullHeadModel.template.length);
+        // Put neutral head centered nicely before first frame arrives
+        const jH = fullHeadModel.jointsBase;
+        for (let v = 0; v < V; v++) {
+          this.sharedPositions[v * 3]     = fullHeadModel.template[v * 3]     - jH[3];
+          this.sharedPositions[v * 3 + 1] = fullHeadModel.template[v * 3 + 1] - jH[4];
+          this.sharedPositions[v * 3 + 2] = fullHeadModel.template[v * 3 + 2] - jH[5];
+        }
+
+        const posAttr = new THREE.BufferAttribute(this.sharedPositions, 3);
+        posAttr.setUsage(THREE.DynamicDrawUsage);
+
+        const mainGeo = new THREE.BufferGeometry();
+        mainGeo.setAttribute('position', posAttr);
+        mainGeo.setAttribute('color', new THREE.BufferAttribute(fullHeadModel.anatomicalColors, 3));
+        mainGeo.setIndex(new THREE.BufferAttribute(fullHeadModel.mainIndices, 1));
+        mainGeo.computeVertexNormals();
+
+        this.anatMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.52,
+          metalness: 0.04,
+          side: THREE.DoubleSide,
+        });
+        this.clayMat = new THREE.MeshStandardMaterial({
+          color: 0xcbd5e1,
+          roughness: 0.48,
+          metalness: 0.08,
+          side: THREE.DoubleSide,
+        });
+
+        this.mainMesh = new THREE.Mesh(mainGeo, this.anatMat);
+        this.headGroup.add(this.mainMesh);
+
+        // Wireframe overlay mesh (shares geometry)
+        this.wireMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.28,
+        });
+        this.wireMesh = new THREE.Mesh(mainGeo, this.wireMat);
+        this.wireMesh.visible = false;
+        this.headGroup.add(this.wireMesh);
+
+        // Glossy transparent cornea mesh (shares position attribute!)
+        const corneaGeo = new THREE.BufferGeometry();
+        corneaGeo.setAttribute('position', posAttr);
+        corneaGeo.setIndex(new THREE.BufferAttribute(fullHeadModel.corneaIndices, 1));
+        corneaGeo.computeVertexNormals();
+        const corneaMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.05,
+          metalness: 0.0,
+          transparent: true,
+          opacity: 0.22,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.04,
+          depthWrite: false,
+        });
+        this.corneaMesh = new THREE.Mesh(corneaGeo, corneaMat);
+        this.headGroup.add(this.corneaMesh);
+
+        // AR overlay meshes (camera space)
+        this.arPositions = new Float32Array(V * 3);
+        const arPosAttr = new THREE.BufferAttribute(this.arPositions, 3);
+        arPosAttr.setUsage(THREE.DynamicDrawUsage);
+        const arGeo = new THREE.BufferGeometry();
+        arGeo.setAttribute('position', arPosAttr);
+        arGeo.setAttribute('color', new THREE.BufferAttribute(fullHeadModel.anatomicalColors, 3));
+        arGeo.setIndex(new THREE.BufferAttribute(fullHeadModel.mainIndices, 1));
+
+        this.arMainMesh = new THREE.Mesh(arGeo, new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.52,
+          metalness: 0.04,
+          side: THREE.FrontSide,
+        }));
+        this.arMainMesh.visible = false;
+        this.arScene.add(this.arMainMesh);
+
+        this.arWireMesh = new THREE.Mesh(arGeo, new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.45,
+        }));
+        this.arWireMesh.visible = false;
+        this.arScene.add(this.arWireMesh);
+
+        this.applyShadeMode();
+      }
+
+      setShadeMode(mode) {
+        this.shadeMode = mode;
+        this.applyShadeMode();
+      }
+
+      applyShadeMode() {
+        if (!this.mainMesh) {
+          this.pointsCloud.visible = true;
+          return;
+        }
+        if (this.shadeMode === 'points') {
+          this.mainMesh.visible = false;
+          this.wireMesh.visible = false;
+          this.corneaMesh.visible = false;
+          this.pointsCloud.visible = true;
+        } else if (this.shadeMode === 'wire') {
+          this.mainMesh.visible = true;
+          this.mainMesh.material = this.clayMat;
+          this.wireMesh.visible = true;
+          this.corneaMesh.visible = false;
+          this.pointsCloud.visible = false;
+        } else if (this.shadeMode === 'clay') {
+          this.mainMesh.visible = true;
+          this.mainMesh.material = this.clayMat;
+          this.wireMesh.visible = false;
+          this.corneaMesh.visible = false;
+          this.pointsCloud.visible = false;
+        } else {
+          this.mainMesh.visible = true;
+          this.mainMesh.material = this.anatMat;
+          this.wireMesh.visible = false;
+          this.corneaMesh.visible = true;
+          this.pointsCloud.visible = false;
+        }
+      }
+
+      setFraming(framing) {
+        this.framing = framing;
+        this.resetCamera();
+      }
+
+      resetCamera() {
+        if (this.framing === 'world') {
+          this.camera.position.set(0, 0, 0.08);
+          this.controls.target.set(0, 0, -0.5);
+        } else {
+          this.camera.position.set(0, 0.04, 0.56);
+          this.controls.target.set(0, 0.03, 0);
+        }
+        this.controls.update();
+      }
+
+      updateFromResult(result, estimator) {
+        const t0 = performance.now();
+
+        // Update 729-point 3D cloud when needed (always if no full mesh or in points mode)
+        if (!this.fullHead || this.shadeMode === 'points') {
+          const { verts, headCenter } = estimator.computeLandmarkVerts3D(result);
+          const hcX = headCenter[0], hcY = -headCenter[1], hcZ = -headCenter[2];
+          for (let i = 0; i < 729; i++) {
+            const tx = verts[i * 3], ty = -verts[i * 3 + 1], tz = -verts[i * 3 + 2];
+            if (this.framing === 'centered') {
+              this.ptPositions[i * 3]     = tx - hcX;
+              this.ptPositions[i * 3 + 1] = ty - hcY;
+              this.ptPositions[i * 3 + 2] = tz - hcZ;
+            } else {
+              this.ptPositions[i * 3]     = tx;
+              this.ptPositions[i * 3 + 1] = ty;
+              this.ptPositions[i * 3 + 2] = tz;
+            }
+          }
+          this.pointsCloud.geometry.attributes.position.needsUpdate = true;
+          this.pointsCloud.visible = true;
+        }
+
+        // Update full 17,821-vertex GNM Head mesh
+        if (this.fullHead) {
+          const needAR = this.arMode !== 'off';
+          const centeredBuf = this.framing === 'centered' ? this.sharedPositions : null;
+          const camBuf = (this.framing === 'world')
+            ? this.sharedPositions
+            : (needAR ? this.arPositions : null);
+
+          this.fullHead.evaluate(result, centeredBuf, camBuf);
+
+          if (this.framing === 'world' && needAR) {
+            this.arPositions.set(this.sharedPositions);
+          }
+
+          this.mainMesh.geometry.attributes.position.needsUpdate = true;
+          this.mainMesh.geometry.computeVertexNormals();
+          if (this.corneaMesh.visible) {
+            this.corneaMesh.geometry.attributes.position.needsUpdate = true;
+            this.corneaMesh.geometry.computeVertexNormals();
+          }
+
+          // Render AR overlay if enabled
+          if (needAR) {
+            const f = result.camera[0];
+            const fovY = (2 * Math.atan(result.height / (2 * f)) * 180) / Math.PI;
+            this.arCamera.fov = fovY;
+            this.arCamera.aspect = result.width / result.height;
+            this.arCamera.updateProjectionMatrix();
+
+            const sw = ui.mediaStage.clientWidth || result.width;
+            const sh = ui.mediaStage.clientHeight || result.height;
+            this.arRenderer.setSize(sw, sh, false);
+            this.arMainMesh.geometry.attributes.position.needsUpdate = true;
+            this.arMainMesh.geometry.computeVertexNormals();
+            this.arMainMesh.visible = this.arMode === 'solid';
+            this.arWireMesh.visible = this.arMode === 'wire';
+            this.arCanvas.style.opacity = this.arMode === 'solid' ? '0.68' : '1';
+            this.arRenderer.render(this.arScene, this.arCamera);
+          } else {
+            this.arRenderer.clear();
+          }
+        }
+
+        return performance.now() - t0;
+      }
+
+      clearAR() {
+        this.arRenderer.clear();
+      }
+
+      resize() {
+        const w = this.container.clientWidth;
+        const h = this.container.clientHeight;
+        if (w <= 0 || h <= 0) return;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h, false);
+      }
+
+      animate() {
+        requestAnimationFrame(() => this.animate());
+        this.controls.update();
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // =========================================================================
+    // 2D LANDMARKS OVERLAY RENDERING
+    // =========================================================================
+    function drawLandmarks2D(ctx, points, sigma, w, h) {
+      ctx.clearRect(0, 0, w, h);
+      const r = Math.max(1.2, Math.min(w, h) / 300);
+
+      for (let i = 0; i < 729; i++) {
+        const x = points[i * 2], y = points[i * 2 + 1];
+        if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
+        const alpha = Math.max(0.35, Math.min(1.0, 1 - sigma[i] * 25));
+
+        if (i >= 663) {
+          ctx.fillStyle = `rgba(251, 113, 133, ${alpha})`; // tongue
+        } else if (IRIS_LEFT.includes(i) || IRIS_RIGHT.includes(i)) {
+          ctx.fillStyle = `rgba(56, 189, 248, 0.95)`; // iris rings
+        } else {
+          ctx.fillStyle = `rgba(52, 211, 153, ${alpha * 0.9})`; // face
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, (IRIS_LEFT.includes(i) || IRIS_RIGHT.includes(i)) ? r * 1.35 : r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // =========================================================================
+    // TELEMETRY EXTRACTION (Pose Euler, Gaze Angles, Expression Bars)
+    // =========================================================================
+    function updateTelemetry(result, meshMs) {
+      // Head global rotation in Three.js space = diag(1, -1, -1) @ (R_neck @ R_head)
+      const R0 = result.rotations.subarray(0, 9);
+      const R1 = result.rotations.subarray(9, 18);
+      const R01 = mat3Mul(R0, R1);
+      // Negate row 1 and row 2 -> R_world
+      const r00 =  R01[0], r01 =  R01[1], r02 =  R01[2];
+      const r10 = -R01[3], r11 = -R01[4], r12 = -R01[5];
+      const r20 = -R01[6], r21 = -R01[7], r22 = -R01[8];
+
+      const rad2deg = 180 / Math.PI;
+      const pitch = Math.asin(Math.max(-1, Math.min(1, -r12))) * rad2deg;
+      const yaw   = Math.atan2(r02, r22) * rad2deg;
+      const roll  = Math.atan2(-r01, r00) * rad2deg;
+      ui.telPose.textContent = `P ${pitch >= 0 ? '+' : ''}${pitch.toFixed(1)}° · Y ${yaw >= 0 ? '+' : ''}${yaw.toFixed(1)}° · R ${roll >= 0 ? '+' : ''}${roll.toFixed(1)}°`;
+
+      // Average eye gaze relative to head (rotations[2] and rotations[3])
+      const RL = result.rotations.subarray(18, 27);
+      const RR = result.rotations.subarray(27, 36);
+      const gYaw = 0.5 * (Math.atan2(RL[2], RL[8]) + Math.atan2(RR[2], RR[8])) * rad2deg;
+      const gPitch = 0.5 * (Math.atan2(RL[5], RL[8]) + Math.atan2(RR[5], RR[8])) * rad2deg;
+      ui.telGaze.textContent = `${gYaw >= 0 ? '+' : ''}${gYaw.toFixed(1)}°, ${gPitch >= 0 ? '+' : ''}${gPitch.toFixed(1)}°`;
+
+      const distCm = Math.hypot(result.translation[0], result.translation[1], result.translation[2]) * 100;
+      ui.telDist.textContent = `${distCm.toFixed(0)} cm`;
+
+      const totalMs = result.timing.totalMs + meshMs;
+      ui.telTiming.textContent = `${totalMs.toFixed(0)} ms (LM ${result.timing.lmMs.toFixed(0)} · Ref ${result.timing.refineMs.toFixed(0)})`;
+
+      // Expression energy bars across 16 buckets of ACTIVE modes
+      const expr = result.expression;
+      const bucketSize = Math.ceil(NUM_ACTIVE / 16);
+      for (let b = 0; b < 16; b++) {
+        let sumSq = 0, cnt = 0;
+        for (let k = b * bucketSize; k < Math.min((b + 1) * bucketSize, NUM_ACTIVE); k++) {
+          const v = expr[ACTIVE[k]];
+          sumSq += v * v;
+          cnt++;
+        }
+        const mag = Math.sqrt(sumSq / Math.max(1, cnt));
+        const h = Math.max(2, Math.min(18, mag * 6.5));
+        exprBarEls[b].style.height = `${h.toFixed(1)}px`;
+        exprBarEls[b].style.background = b >= 14 ? '#fb7185' : (b < 6 ? '#38bdf8' : '#34d399');
+      }
+
+      const errStr = result.reprojErrorPx !== null ? ` · fit ${result.reprojErrorPx.toFixed(2)} px` : '';
+      const meshLabel = studio.fullHead ? '17,821 verts' : '729 pts';
+      ui.meshStatsBadge.textContent = `${meshLabel} · ${estimator.activeBackend.toUpperCase()}${errStr}`;
+    }
+
+    // =========================================================================
+    // APP STATE & MEDIA LOOP
+    // =========================================================================
+    const estimator = new GNMLiteEstimator();
+    const studio = new StudioRenderer(ui.threeContainer, ui.arCanvas);
+
+    const state = {
+      ready: false,
+      mode: 'idle', // 'idle' | 'webcam' | 'video' | 'image'
+      stream: null,
+      videoUrl: null,
+      showLandmarks: true,
+      mirror: true,
+      refine: true,
+      fov: 60,
+      busy: false,
+      lastVideoTime: -1,
+      lastResult: null,
+      fpsEMA: 0,
+      lastFrameAt: 0,
+      stillSource: null, // HTMLImageElement or HTMLCanvasElement for re-running on FOV/refine changes
+    };
+
+    function layoutMediaStage(srcW, srcH) {
+      const vw = ui.leftViewport.clientWidth - 20;
+      const vh = ui.leftViewport.clientHeight - 20;
+      if (vw <= 0 || vh <= 0 || srcW <= 0 || srcH <= 0) return;
+      const scale = Math.min(vw / srcW, vh / srcH);
+      const dw = Math.max(1, Math.round(srcW * scale));
+      const dh = Math.max(1, Math.round(srcH * scale));
+      ui.mediaStage.style.width = `${dw}px`;
+      ui.mediaStage.style.height = `${dh}px`;
+    }
+
+    function stopCurrentMedia() {
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => t.stop());
+        state.stream = null;
+      }
+      if (state.videoUrl) {
+        URL.revokeObjectURL(state.videoUrl);
+        state.videoUrl = null;
+      }
+      ui.hiddenVideo.pause();
+      ui.hiddenVideo.srcObject = null;
+      ui.hiddenVideo.removeAttribute('src');
+      ui.videoControls.classList.remove('visible');
+      ui.btnWebcam.innerHTML = '<span>●</span> Start Webcam';
+      ui.btnWebcam.classList.add('primary');
+      ui.btnWebcam.classList.remove('danger');
+      state.stillSource = null;
+      state.lastVideoTime = -1;
+      state.mode = 'idle';
+    }
+
+    function prepareStageForSize(w, h) {
+      ui.dropPrompt.classList.add('hidden');
+      ui.mediaStage.classList.add('visible');
+      ui.faceStateBadge.style.display = 'flex';
+      if (ui.sourceCanvas.width !== w || ui.sourceCanvas.height !== h) {
+        ui.sourceCanvas.width = w;
+        ui.sourceCanvas.height = h;
+        ui.overlayCanvas.width = w;
+        ui.overlayCanvas.height = h;
+      }
+      layoutMediaStage(w, h);
+    }
+
+    async function processCanvasFrame() {
+      if (!state.ready || state.busy) return;
+      state.busy = true;
+      try {
+        const result = await estimator.estimate(ui.sourceCanvas, state.fov, state.refine);
+        const octx = ui.overlayCanvas.getContext('2d');
+        if (!result) {
+          octx.clearRect(0, 0, ui.overlayCanvas.width, ui.overlayCanvas.height);
+          studio.clearAR();
+          ui.faceStateText.textContent = 'No face detected';
+          ui.faceStateBadge.style.color = '#fbbf24';
+          return;
+        }
+
+        state.lastResult = result;
+        ui.faceStateText.textContent = `Tracking 729 landmarks`;
+        ui.faceStateBadge.style.color = '#34d399';
+
+        if (state.showLandmarks) {
+          drawLandmarks2D(octx, result.points, result.sigma, result.width, result.height);
+        } else {
+          octx.clearRect(0, 0, ui.overlayCanvas.width, ui.overlayCanvas.height);
+        }
+
+        const meshMs = studio.updateFromResult(result, estimator);
+        updateTelemetry(result, meshMs);
+
+        const now = performance.now();
+        if (state.lastFrameAt > 0 && (state.mode === 'webcam' || state.mode === 'video')) {
+          const dt = now - state.lastFrameAt;
+          if (dt > 0 && dt < 2000) {
+            const fps = 1000 / dt;
+            state.fpsEMA = state.fpsEMA === 0 ? fps : state.fpsEMA * 0.8 + fps * 0.2;
+            ui.fpsPill.textContent = `${state.fpsEMA.toFixed(1)} fps`;
+            ui.fpsPill.className = 'pill ok';
+          }
+        }
+        state.lastFrameAt = now;
+      } catch (err) {
+        console.error('Inference error:', err);
+        ui.faceStateText.textContent = 'Error: ' + err.message;
+        ui.faceStateBadge.style.color = '#f87171';
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    function drawSourceToCanvas(sourceEl, w, h, mirror) {
+      prepareStageForSize(w, h);
+      const ctx = ui.sourceCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.save();
+      if (mirror) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(sourceEl, 0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Continuous frame loop for webcam & video
+    function frameLoop() {
+      requestAnimationFrame(frameLoop);
+      if (!state.ready || state.busy) return;
+
+      if (state.mode === 'webcam') {
+        const v = ui.hiddenVideo;
+        if (v.readyState >= 2 && v.videoWidth > 0) {
+          drawSourceToCanvas(v, v.videoWidth, v.videoHeight, state.mirror);
+          processCanvasFrame();
+        }
+      } else if (state.mode === 'video') {
+        const v = ui.hiddenVideo;
+        if (v.readyState >= 2 && v.videoWidth > 0) {
+          // Update seek slider & time readout
+          if (Number.isFinite(v.duration) && v.duration > 0) {
+            ui.videoSeek.value = String(Math.round((v.currentTime / v.duration) * 1000));
+            ui.videoTime.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
+          }
+          if (v.currentTime !== state.lastVideoTime) {
+            if (v.currentTime < state.lastVideoTime - 0.5) {
+              estimator.points = null; // looped or jumped back
+            }
+            state.lastVideoTime = v.currentTime;
+            drawSourceToCanvas(v, v.videoWidth, v.videoHeight, false);
+            processCanvasFrame();
+          }
+        }
+      }
+    }
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // MEDIA INPUT HANDLERS (Webcam, Dropped/Uploaded Image, Video, Example)
+    // =========================================================================
+    async function toggleWebcam() {
+      if (state.mode === 'webcam') {
+        stopCurrentMedia();
+        ui.sourceTag.textContent = '';
+        ui.fpsPill.textContent = '-- fps';
+        ui.fpsPill.className = 'pill';
+        return;
+      }
+      stopCurrentMedia();
+      estimator.reset();
+      state.fpsEMA = 0;
+      state.lastFrameAt = 0;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+          audio: false,
+        });
+        state.stream = stream;
+        ui.hiddenVideo.srcObject = stream;
+        await ui.hiddenVideo.play();
+        state.mode = 'webcam';
+        ui.sourceTag.textContent = `WEBCAM ${ui.hiddenVideo.videoWidth}×${ui.hiddenVideo.videoHeight}`;
+        ui.btnWebcam.innerHTML = '<span>■</span> Stop Webcam';
+        ui.btnWebcam.classList.remove('primary');
+        ui.btnWebcam.classList.add('danger');
+      } catch (err) {
+        console.error('Webcam error:', err);
+        showToast('Could not access webcam: ' + err.message, 4000);
+      }
+    }
+
+    async function loadImageSource(src, label = 'IMAGE') {
+      stopCurrentMedia();
+      estimator.reset();
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('Failed to load image'));
+        img.src = src;
+      });
+      // Limit extremely huge photos to 1600px max side for snappy processing
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+
+      state.mode = 'image';
+      state.stillSource = { el: img, w, h };
+      ui.sourceTag.textContent = `${label} ${w}×${h}`;
+      ui.fpsPill.textContent = '1 frame';
+      ui.fpsPill.className = 'pill ok';
+
+      drawSourceToCanvas(img, w, h, false);
+      await processCanvasFrame();
+    }
+
+    async function loadVideoFile(file) {
+      stopCurrentMedia();
+      estimator.reset();
+      state.fpsEMA = 0;
+      state.lastFrameAt = 0;
+
+      const url = URL.createObjectURL(file);
+      state.videoUrl = url;
+      const v = ui.hiddenVideo;
+      v.src = url;
+      v.loop = true;
+      v.muted = true;
+      ui.btnMute.textContent = 'Muted';
+      ui.btnPlayPause.textContent = 'Pause';
+
+      await new Promise((resolve, reject) => {
+        v.onloadedmetadata = resolve;
+        v.onerror = () => reject(new Error('Unsupported or unreadable video format'));
+      });
+
+      state.mode = 'video';
+      ui.sourceTag.textContent = `${file.name} (${v.videoWidth}×${v.videoHeight})`;
+      ui.videoControls.classList.add('visible');
+      await v.play();
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      if (!state.ready) {
+        showToast('Models are still loading — please wait a moment');
+        return;
+      }
+      if (file.type.startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        try {
+          await loadImageSource(url, file.name);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      } else if (file.type.startsWith('video/')) {
+        try {
+          await loadVideoFile(file);
+        } catch (err) {
+          showToast(err.message, 4000);
+        }
+      } else {
+        showToast('Please drop an image or video file');
+      }
+    }
+
+    // =========================================================================
+    // EXPORTS (JSON parameters & Wavefront OBJ 3D head)
+    // =========================================================================
+    function downloadBlob(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    function exportJSON() {
+      if (!state.lastResult) return showToast('Run tracking on a face first');
+      const r = state.lastResult;
+      const payload = {
+        model: 'sayakaaiart/gnm-v4-lite',
+        'expression.coefficients': Array.from(r.expression),
+        'identity.coefficients': Array.from(r.identity),
+        'rotations.rotmats': [0, 1, 2, 3].map(j => {
+          const o = j * 9;
+          return [
+            [r.rotations[o], r.rotations[o + 1], r.rotations[o + 2]],
+            [r.rotations[o + 3], r.rotations[o + 4], r.rotations[o + 5]],
+            [r.rotations[o + 6], r.rotations[o + 7], r.rotations[o + 8]],
+          ];
+        }),
+        'translation.camera': Array.from(r.translation),
+        camera_to_image: [
+          [r.camera[0], r.camera[1], r.camera[2]],
+          [r.camera[3], r.camera[4], r.camera[5]],
+          [r.camera[6], r.camera[7], r.camera[8]],
+        ],
+      };
+      downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'gnm-v4-params.json');
+      showToast('Exported gnm-v4-params.json');
+    }
+
+    function exportOBJ() {
+      if (!studio.fullHead || !studio.sharedPositions) {
+        return showToast('Full 17,821-vertex GNM Head mesh is still loading…');
+      }
+      const pos = studio.sharedPositions;
+      const tris = studio.fullHead.triangles;
+      const lines = ['# GNM Head v4 mesh estimated by sayakaaiart/gnm-v4-lite'];
+      for (let i = 0; i < studio.fullHead.V; i++) {
+        lines.push(`v ${pos[i * 3].toFixed(6)} ${pos[i * 3 + 1].toFixed(6)} ${pos[i * 3 + 2].toFixed(6)}`);
+      }
+      for (let t = 0; t < tris.length; t += 3) {
+        lines.push(`f ${tris[t] + 1} ${tris[t + 1] + 1} ${tris[t + 2] + 1}`);
+      }
+      downloadBlob(new Blob([lines.join('\n')], { type: 'text/plain' }), 'gnm-v4-head.obj');
+      showToast('Exported gnm-v4-head.obj (17,821 vertices)');
+    }
+
+    // =========================================================================
+    // UI EVENT WIRING
+    // =========================================================================
+    ui.btnWebcam.addEventListener('click', toggleWebcam);
+    ui.btnWebcamHero.addEventListener('click', toggleWebcam);
+
+    const openPicker = () => ui.fileInput.click();
+    ui.btnUpload.addEventListener('click', openPicker);
+    ui.btnUploadHero.addEventListener('click', openPicker);
+    ui.fileInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) handleFile(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    const loadExample = async () => {
+      try {
+        showToast('Loading example.jpg from Hugging Face…');
+        await loadImageSource(`${HF_LITE}/example.jpg`, 'example.jpg');
+      } catch (err) {
+        showToast('Failed to load sample image: ' + err.message, 4000);
+      }
+    };
+    ui.btnExample.addEventListener('click', loadExample);
+    ui.btnExampleHero.addEventListener('click', loadExample);
+
+    // Drag & Drop anywhere on the window
+    let dragDepth = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth++;
+      ui.dragOverlay.classList.add('active');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) ui.dragOverlay.classList.remove('active');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      ui.dragOverlay.classList.remove('active');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    // Video controls
+    ui.btnPlayPause.addEventListener('click', () => {
+      const v = ui.hiddenVideo;
+      if (v.paused) { v.play(); ui.btnPlayPause.textContent = 'Pause'; }
+      else { v.pause(); ui.btnPlayPause.textContent = 'Play'; }
+    });
+    ui.videoSeek.addEventListener('input', () => {
+      const v = ui.hiddenVideo;
+      if (Number.isFinite(v.duration) && v.duration > 0) {
+        v.currentTime = (Number(ui.videoSeek.value) / 1000) * v.duration;
+      }
+    });
+    ui.btnMute.addEventListener('click', () => {
+      ui.hiddenVideo.muted = !ui.hiddenVideo.muted;
+      ui.btnMute.textContent = ui.hiddenVideo.muted ? 'Muted' : 'Sound On';
+    });
+
+    // Overlay & studio buttons
+    ui.btnToggleLandmarks.addEventListener('click', () => {
+      state.showLandmarks = !state.showLandmarks;
+      ui.btnToggleLandmarks.classList.toggle('active', state.showLandmarks);
+      if (!state.showLandmarks) {
+        ui.overlayCanvas.getContext('2d').clearRect(0, 0, ui.overlayCanvas.width, ui.overlayCanvas.height);
+      } else if (state.lastResult) {
+        drawLandmarks2D(
+          ui.overlayCanvas.getContext('2d'),
+          state.lastResult.points,
+          state.lastResult.sigma,
+          state.lastResult.width,
+          state.lastResult.height
+        );
+      }
+    });
+
+    ui.btnToggleAR.addEventListener('click', () => {
+      const order = ['off', 'solid', 'wire'];
+      const labels = { off: 'AR Mesh: Off', solid: 'AR Mesh: Solid', wire: 'AR Mesh: Wire' };
+      studio.arMode = order[(order.indexOf(studio.arMode) + 1) % order.length];
+      ui.btnToggleAR.textContent = labels[studio.arMode];
+      ui.btnToggleAR.classList.toggle('active', studio.arMode !== 'off');
+      if (studio.arMode === 'off') {
+        studio.clearAR();
+      } else if (!studio.fullHead) {
+        showToast('AR Mesh activates automatically once the 3D head mesh finishes loading');
+      } else if (state.lastResult) {
+        studio.updateFromResult(state.lastResult, estimator);
+      }
+    });
+
+    ui.btnMirror.addEventListener('click', () => {
+      state.mirror = !state.mirror;
+      ui.btnMirror.classList.toggle('active', state.mirror);
+      estimator.points = null;
+    });
+
+    const shadeButtons = [
+      [ui.btnShadeAnat, 'anatomical'],
+      [ui.btnShadeClay, 'clay'],
+      [ui.btnShadeWire, 'wire'],
+      [ui.btnShadePts, 'points'],
+    ];
+    for (const [btn, mode] of shadeButtons) {
+      btn.addEventListener('click', () => {
+        shadeButtons.forEach(([b]) => b.classList.remove('active'));
+        btn.classList.add('active');
+        studio.setShadeMode(mode);
+        if (state.lastResult) studio.updateFromResult(state.lastResult, estimator);
+      });
+    }
+
+    ui.btnFraming.addEventListener('click', () => {
+      const next = studio.framing === 'centered' ? 'world' : 'centered';
+      studio.setFraming(next);
+      ui.btnFraming.textContent = next === 'centered' ? 'Centered' : 'Camera Space';
+      ui.btnFraming.classList.toggle('active', next === 'world');
+      if (state.lastResult) studio.updateFromResult(state.lastResult, estimator);
+    });
+
+    ui.btnResetCam.addEventListener('click', () => studio.resetCamera());
+    ui.btnExportJSON.addEventListener('click', exportJSON);
+    ui.btnExportOBJ.addEventListener('click', exportOBJ);
+
+    // Refine, Reset Shape, FOV, Backend
+    const rerunIfImage = () => {
+      if (state.mode === 'image' && state.stillSource) {
+        estimator.reset();
+        drawSourceToCanvas(state.stillSource.el, state.stillSource.w, state.stillSource.h, false);
+        processCanvasFrame();
+      }
+    };
+
+    ui.btnRefine.addEventListener('click', () => {
+      state.refine = !state.refine;
+      ui.btnRefine.textContent = `Refine: ${state.refine ? 'ON' : 'OFF'}`;
+      ui.btnRefine.classList.toggle('active', state.refine);
+      rerunIfImage();
+    });
+
+    ui.btnResetId.addEventListener('click', () => {
+      estimator.reset();
+      showToast('Reset head identity & tracker');
+      rerunIfImage();
+    });
+
+    ui.fovSlider.addEventListener('input', () => {
+      state.fov = Number(ui.fovSlider.value);
+      ui.fovValue.textContent = `${state.fov}°`;
+      rerunIfImage();
+    });
+
+    ui.backendSelect.addEventListener('change', async () => {
+      if (!state.ready) return;
+      ui.modelStatusPill.className = 'pill loading';
+      ui.modelStatusText.textContent = 'Switching backend…';
+      try {
+        await estimator.initSessions(ui.backendSelect.value);
+        ui.modelStatusPill.className = 'pill ok';
+        ui.modelStatusText.textContent = `Ready · ${estimator.activeBackend.toUpperCase()}`;
+        showToast(`Active backend: ${estimator.activeBackend.toUpperCase()}`);
+      } catch (err) {
+        ui.modelStatusPill.className = 'pill err';
+        ui.modelStatusText.textContent = 'Backend error';
+        showToast('Backend switch failed: ' + err.message, 4000);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (ui.sourceCanvas.width > 0 && ui.sourceCanvas.height > 0) {
+        layoutMediaStage(ui.sourceCanvas.width, ui.sourceCanvas.height);
+      }
+    });
+
+    // =========================================================================
+    // BOOTSTRAP: LOAD GNM-V4-LITE FIRST, THEN STREAM FULL GNM HEAD MESH
+    // =========================================================================
+    async function boot() {
+      const tStart = performance.now();
+      try {
+        await estimator.load('auto', (frac, label, rec, tot, cached) => {
+          const pct = Math.min(100, Math.round(frac * 100));
+          ui.loaderBar.style.width = `${pct}%`;
+          ui.loaderPct.textContent = `${pct}%`;
+          ui.loaderTitle.textContent = cached ? `Loading cached ${label}` : `Downloading ${label}…`;
+          ui.loaderDetail.textContent = `${(rec / 1e6).toFixed(1)} / ${(tot / 1e6).toFixed(1)} MB · sayakaaiart/gnm-v4-lite`;
+          ui.modelStatusText.textContent = `Loading ${pct}%`;
+        });
+
+        state.ready = true;
+        ui.loaderBanner.classList.add('hidden');
+        ui.modelStatusPill.className = 'pill ok';
+        ui.modelStatusPill.innerHTML = `<span id="modelStatusText">Ready · ${estimator.activeBackend.toUpperCase()}</span>`;
+        ui.modelStatusText = $('modelStatusText');
+
+        for (const btn of [ui.btnWebcam, ui.btnUpload, ui.btnExample, ui.btnWebcamHero, ui.btnUploadHero, ui.btnExampleHero]) {
+          btn.disabled = false;
+        }
+        console.log(`GNM v4 Lite ready (${estimator.activeBackend}) in ${((performance.now() - tStart) / 1000).toFixed(2)}s`);
+
+        // Start background download of the full 17,821-vertex GNM Head v4 mesh
+        loadFullGNMHeadInBackground();
+      } catch (err) {
+        console.error('Model boot failed:', err);
+        ui.loaderTitle.textContent = 'Failed to load models';
+        ui.loaderDetail.textContent = err.message;
+        ui.modelStatusPill.className = 'pill err';
+        ui.modelStatusText.textContent = 'Load error';
+      }
+    }
+
+    async function loadFullGNMHeadInBackground() {
+      try {
+        ui.meshStatusTag.className = 'pill loading';
+        const buf = await fetchCachedArrayBuffer(HF_GNM_HEAD, (rec, tot, cached) => {
+          const pct = Math.min(100, Math.round((rec / Math.max(tot, 1)) * 100));
+          ui.meshStatusTag.textContent = cached ? 'Parsing 3D mesh…' : `3D Mesh ${pct}%`;
+        });
+        ui.meshStatusTag.textContent = 'Building 17.8k mesh…';
+        // Yield a frame so UI updates smoothly before decompressing NPZ
+        await new Promise(r => setTimeout(r, 20));
+
+        const npz = await parseNpz(buf, [
+          'template_vertex_positions',
+          'template_joint_positions',
+          'vertex_identity_basis',
+          'joint_identity_basis',
+          'expression_basis',
+          'skinning_weights',
+          'triangles',
+          'vertex_groups',
+          'vertex_group_names',
+        ]);
+        const fullHead = new GNMFullHeadModel(npz);
+        studio.attachFullHead(fullHead);
+
+        ui.meshStatusTag.className = 'pill ok';
+        ui.meshStatusTag.textContent = '17.8k mesh';
+        if (state.lastResult) {
+          studio.updateFromResult(state.lastResult, estimator);
+        } else {
+          ui.meshStatsBadge.textContent = '17,821 verts ready · Waiting for input…';
+        }
+      } catch (err) {
+        console.warn('Could not load full GNM Head mesh (staying on 729-pt preview):', err);
+        ui.meshStatusTag.className = 'pill warn';
+        ui.meshStatusTag.textContent = '729-pt mode';
+      }
+    }
+
+    frameLoop();
+    boot();
+  </script>
+</body>
+</html>
